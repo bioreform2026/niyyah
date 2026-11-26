@@ -12,7 +12,7 @@ import { todayIn } from "./time";
 import { CITIES } from "./cities";
 import { describeRepeat, materializeRoutines } from "./routines";
 
-const { users, tasks, routines, requests, comments, notifications, salahLogs, dayLogs, objectives, keyResults, krCheckins } = schema;
+const { users, tasks, routines, checklistItems, requests, comments, notifications, salahLogs, dayLogs, objectives, keyResults, krCheckins } = schema;
 
 const refresh = () => revalidatePath("/", "layout");
 
@@ -165,23 +165,57 @@ export async function rollOverdue() {
   refresh();
 }
 
+/* ---------------- checklists ---------------- */
+
+export async function addChecklistItem(taskId: string, text: string) {
+  await requireUser();
+  const t = text.trim();
+  if (!t) return;
+  const [{ n }] = await db.select({ n: count() }).from(checklistItems).where(eq(checklistItems.taskId, taskId));
+  await db.insert(checklistItems).values({ taskId, text: t.slice(0, 500), position: n });
+  refresh();
+}
+
+export async function toggleChecklistItem(id: string, done: boolean) {
+  await requireUser();
+  await db.update(checklistItems).set({ done }).where(eq(checklistItems.id, id));
+  refresh();
+}
+
+export async function deleteChecklistItem(id: string) {
+  await requireUser();
+  await db.delete(checklistItems).where(eq(checklistItems.id, id));
+  refresh();
+}
+
 /* ---------------- comments ---------------- */
+
+/** People named with @firstname in a piece of text. */
+async function mentioned(text: string) {
+  const names = [...text.matchAll(/(?:^|\s)@([\p{L}][\p{L}.]*)/gu)].map((m) => m[1].toLowerCase());
+  if (!names.length) return [];
+  const team = await db.select({ id: users.id, name: users.name }).from(users).where(eq(users.active, true));
+  return team.filter((u) => names.some((n) => u.name.toLowerCase().split(/\s+/).some((p) => p === n || (n.length >= 3 && p.startsWith(n))))).map((u) => u.id);
+}
 
 export async function addComment(parentType: "task" | "request", parentId: string, body: string) {
   const me = await requireUser();
   const text = body.trim();
   if (!text) return;
   await db.insert(comments).values({ parentType, parentId, authorId: me.id, body: text });
+  const tagged = await mentioned(text);
   if (parentType === "task") {
     const [t] = await db.select().from(tasks).where(eq(tasks.id, parentId));
     if (t) {
       const href = `/tasks/${t.number}`;
-      for (const uid of new Set([t.assigneeId, t.creatorId])) await notify(uid, me.id, `${me.name} commented on “${t.title}”`, href);
+      for (const uid of tagged) await notify(uid, me.id, `${me.name} mentioned you on “${t.title}”`, href);
+      for (const uid of new Set([t.assigneeId, t.creatorId])) if (uid && !tagged.includes(uid)) await notify(uid, me.id, `${me.name} commented on “${t.title}”`, href);
     }
   } else {
     const [r] = await db.select().from(requests).where(eq(requests.id, parentId));
     if (r) {
       const href = `/requests/${r.number}`;
+      for (const uid of tagged) if (uid !== r.fromId && uid !== r.toId) await notify(uid, me.id, `${me.name} mentioned you on “${r.title}”`, href);
       if (me.id === r.toId && r.status === "open") {
         await db.update(requests).set({ status: "answered", updatedAt: new Date() }).where(eq(requests.id, r.id));
         await notify(r.fromId, me.id, `${me.name} replied to “${r.title}”`, href);

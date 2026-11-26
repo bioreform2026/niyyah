@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { Plus, MessageSquareMore, LifeBuoy, CornerDownRight } from "lucide-react";
 import { db, schema } from "@/db";
 import { requireUser } from "@/lib/auth";
-import { dayStreak, getKrOptions, getTeam, getToday, salahStreak, taskTallies } from "@/lib/queries";
+import { checklistCounts, dayStreak, getKrOptions, getTeam, getToday, salahStreak, taskTallies } from "@/lib/queries";
 import { addDays, currentBlockId, dayBlocks, fmtTime, prettyDate, quarterOf, salahTimes, weekday } from "@/lib/time";
 import { krProgress, quarterElapsed, health } from "@/lib/okr";
 import { DayArc } from "@/components/day-arc";
@@ -28,13 +28,14 @@ export default async function TodayPage() {
   const nextBlock = blocks[curIdx + 1];
   const byId = new Map(team.map((u) => [u.id, u]));
   const krName = new Map(krOpts.map((k) => [k.id, k.title]));
+  const steps = await checklistCounts(d.myTasks.map((t) => t.id));
 
   const toRow = (t: Task): RowTask => ({
     id: t.id, number: t.number, title: t.title, status: t.status, priority: t.priority,
     kr: t.keyResultId ? krName.get(t.keyResultId) : null,
     dueLabel: t.dueDate && t.dueDate < today ? prettyDate(t.dueDate, today) : null,
     overdue: !!t.dueDate && t.dueDate < today,
-    assignee: byId.get(t.creatorId), showAssignee: t.creatorId !== me.id, repeat: !!t.routineId,
+    assignee: byId.get(t.creatorId), showAssignee: t.creatorId !== me.id, repeat: !!t.routineId, checklist: steps.get(t.id),
   });
   const open = d.myTasks.filter((t) => t.status !== "done");
   const doneToday = d.myTasks.filter((t) => t.status === "done");

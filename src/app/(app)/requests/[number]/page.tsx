@@ -44,7 +44,7 @@ export default async function RequestPage({ params }: { params: Promise<{ number
             </div>
           </div>
           <div className="mt-8">
-            <Thread parentType="request" parentId={r.id} me={me} placeholder={me.id === r.toId ? "Write your update" : "Add a follow-up"}
+            <Thread parentType="request" parentId={r.id} me={me} team={team.filter((u) => u.id !== me.id && u.active)} placeholder={me.id === r.toId ? "Write your update" : "Add a follow-up"}
               items={comments.map((c) => ({ id: c.id, body: c.body, createdAt: c.createdAt.toISOString(), author: byId.get(c.authorId) }))} />
           </div>
         </div>

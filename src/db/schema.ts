@@ -119,6 +119,15 @@ export const tasks = pgTable("tasks", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("tasks_assignee_idx").on(t.assigneeId), index("tasks_kr_idx").on(t.keyResultId), uniqueIndex("tasks_number_idx").on(t.number), uniqueIndex("tasks_routine_day_idx").on(t.routineId, t.dueDate)]);
 
+export const checklistItems = pgTable("checklist_items", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  taskId: uuid("task_id").notNull().references(() => tasks.id, { onDelete: "cascade" }),
+  text: text("text").notNull(),
+  done: boolean("done").notNull().default(false),
+  position: integer("position").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("checklist_task_idx").on(t.taskId)]);
+
 export const requests = pgTable("requests", {
   id: uuid("id").primaryKey().defaultRandom(),
   number: serial("number").notNull(),

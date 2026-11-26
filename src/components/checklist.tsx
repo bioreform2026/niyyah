@@ -1,0 +1,59 @@
+"use client";
+
+import { useOptimistic, useRef, useState, useTransition } from "react";
+import clsx from "clsx";
+import { Check, Plus, X } from "lucide-react";
+import { addChecklistItem, deleteChecklistItem, toggleChecklistItem } from "@/lib/actions";
+
+type Item = { id: string; text: string; done: boolean };
+
+export function Checklist({ taskId, items }: { taskId: string; items: Item[] }) {
+  const [list, apply] = useOptimistic(items, (s, a: { type: "toggle" | "remove"; id: string } | { type: "add"; text: string }) =>
+    a.type === "add" ? [...s, { id: `tmp-${s.length}`, text: a.text, done: false }]
+      : a.type === "toggle" ? s.map((i) => (i.id === a.id ? { ...i, done: !i.done } : i))
+      : s.filter((i) => i.id !== a.id));
+  const [, start] = useTransition();
+  const [text, setText] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const done = list.filter((i) => i.done).length;
+
+  const add = () => {
+    const t = text.trim();
+    if (!t) return;
+    setText("");
+    start(async () => { apply({ type: "add", text: t }); await addChecklistItem(taskId, t); });
+    input.current?.focus();
+  };
+
+  return (
+    <section aria-labelledby="cl-h" className="mt-6">
+      <div className="mb-2 flex items-center gap-3">
+        <h2 id="cl-h" className="text-[15px] font-semibold">Checklist</h2>
+        {list.length > 0 && (
+          <>
+            <div className="h-1.5 w-28 overflow-hidden rounded-full bg-line-2"><div className="h-full bg-forest transition-[width]" style={{ width: `${(done / list.length) * 100}%` }} /></div>
+            <span className="text-xs text-ink-3">{done} of {list.length}</span>
+          </>
+        )}
+      </div>
+      <ul>
+        {list.map((i) => (
+          <li key={i.id} className="group flex items-center gap-3 rounded-md px-2 py-1.5 hover:bg-line-2/70">
+            <button className="check !h-4 !w-4 !rounded" data-done={i.done} aria-label={i.done ? `Uncheck ${i.text}` : `Check ${i.text}`}
+              onClick={() => !i.id.startsWith("tmp") && start(async () => { apply({ type: "toggle", id: i.id }); await toggleChecklistItem(i.id, !i.done); })}>
+              {i.done && <Check size={11} strokeWidth={3} />}
+            </button>
+            <span className={clsx("flex-1", i.done && "text-ink-3 line-through decoration-ink-3/50")}>{i.text}</span>
+            <button aria-label={`Remove ${i.text}`} className="btn btn-quiet h-6 px-1 opacity-0 group-hover:opacity-100 focus:opacity-100"
+              onClick={() => !i.id.startsWith("tmp") && start(async () => { apply({ type: "remove", id: i.id }); await deleteChecklistItem(i.id); })}><X size={13} /></button>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-1 flex items-center gap-2 px-2">
+        <Plus size={15} className="text-ink-3" />
+        <input ref={input} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), add())}
+          placeholder="Add a step and press Enter" aria-label="New checklist step" className="h-8 flex-1 bg-transparent outline-none placeholder:text-ink-3 focus-visible:outline-none" />
+      </div>
+    </section>
+  );
+}

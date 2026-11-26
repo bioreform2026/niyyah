@@ -15,6 +15,13 @@
       "when": 1795701412539,
       "tag": "0001_routines",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795701632982,
+      "tag": "0002_checklists",
+      "breakpoints": true
     }
   ]
 }

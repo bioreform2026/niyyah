@@ -114,3 +114,15 @@ export async function getComments(parentType: "task" | "request", parentId: stri
 }
 
 export { PRAYERS };
+
+export async function checklistCounts(taskIds: string[]) {
+  const m = new Map<string, { done: number; total: number }>();
+  if (!taskIds.length) return m;
+  const rows = await db.select({
+    id: schema.checklistItems.taskId,
+    total: count(),
+    done: sql<number>`count(*) filter (where ${schema.checklistItems.done})`.mapWith(Number),
+  }).from(schema.checklistItems).where(inArray(schema.checklistItems.taskId, taskIds)).groupBy(schema.checklistItems.taskId);
+  for (const r of rows) m.set(r.id, { done: r.done, total: r.total });
+  return m;
+}

@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { desc, eq } from "drizzle-orm";
+import { asc, desc, eq } from "drizzle-orm";
 import { ChevronLeft, MessagesSquare } from "lucide-react";
 import { db, schema } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { getComments, getKrOptions, getTeam } from "@/lib/queries";
 import { TaskHeader, TaskProps } from "@/components/task-detail";
 import { Thread } from "@/components/thread";
+import { Checklist } from "@/components/checklist";
 import { Avatar } from "@/components/ui";
 
 export default async function TaskPage({ params }: { params: Promise<{ number: string }> }) {
@@ -16,9 +17,10 @@ export default async function TaskPage({ params }: { params: Promise<{ number: s
   if (!Number.isInteger(n)) notFound();
   const [t] = await db.select().from(schema.tasks).where(eq(schema.tasks.number, n));
   if (!t) notFound();
-  const [team, krs, comments, reqs] = await Promise.all([
+  const [team, krs, comments, reqs, items] = await Promise.all([
     getTeam(), getKrOptions(), getComments("task", t.id),
     db.select().from(schema.requests).where(eq(schema.requests.taskId, t.id)).orderBy(desc(schema.requests.createdAt)),
+    db.select().from(schema.checklistItems).where(eq(schema.checklistItems.taskId, t.id)).orderBy(asc(schema.checklistItems.position), asc(schema.checklistItems.createdAt)),
   ]);
   const byId = new Map(team.map((u) => [u.id, u]));
   const creator = byId.get(t.creatorId);
@@ -30,6 +32,7 @@ export default async function TaskPage({ params }: { params: Promise<{ number: s
       <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[1fr_300px]">
         <div className="min-w-0">
           <TaskHeader t={t} canDelete={t.creatorId === me.id || me.role === "admin"} />
+          <Checklist taskId={t.id} items={items.map((i) => ({ id: i.id, text: i.text, done: i.done }))} />
           {kr && (
             <Link href={`/okrs?q=${kr.quarter}#kr-${kr.id}`} className="mt-4 flex items-center gap-3 rounded-md border border-line bg-surface px-3 py-2.5 hover:border-[#C6D0C9]">
               <span className="text-xs text-ink-3">Moves</span>
@@ -47,7 +50,7 @@ export default async function TaskPage({ params }: { params: Promise<{ number: s
             </div>
           )}
           <div className="mt-8">
-            <Thread parentType="task" parentId={t.id} me={me}
+            <Thread parentType="task" parentId={t.id} me={me} team={team.filter((u) => u.id !== me.id)}
               items={comments.map((c) => ({ id: c.id, body: c.body, createdAt: c.createdAt.toISOString(), author: byId.get(c.authorId) }))} />
           </div>
         </div>
