@@ -4,6 +4,7 @@ import { db, schema } from "@/db";
 import type { User } from "@/db/schema";
 import { addDays, quarterOf, todayIn, PRAYERS } from "./time";
 import type { TaskTally } from "./okr";
+import { materializeRoutines } from "./routines";
 
 const { users, tasks, requests, notifications, salahLogs, dayLogs, objectives, keyResults, comments } = schema;
 
@@ -36,10 +37,11 @@ export async function openRequestCount(userId: string) {
 
 export async function getToday(me: User) {
   const today = todayIn(me.timezone);
+  await materializeRoutines(me.id, today);
   const myTasks = await db.select().from(tasks).where(and(
     eq(tasks.assigneeId, me.id),
     or(
-      and(sql`${tasks.status} <> 'done'`, or(sql`${tasks.dueDate} <= ${today}`, eq(tasks.status, "doing"), and(isNull(tasks.dueDate), sql`${tasks.block} is not null`))),
+      and(sql`${tasks.status} <> 'done'`, sql`(${tasks.routineId} is null or ${tasks.dueDate} >= ${today})`, or(sql`${tasks.dueDate} <= ${today}`, eq(tasks.status, "doing"), and(isNull(tasks.dueDate), sql`${tasks.block} is not null`))),
       gte(tasks.completedAt, sql`now() - interval '18 hours'`),
     ),
   )).orderBy(asc(tasks.createdAt));

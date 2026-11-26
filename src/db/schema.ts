@@ -83,6 +83,24 @@ export const krCheckins = pgTable("kr_checkins", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** A repeating task. Each matching day it puts one task on the assignee's Today. */
+export const routines = pgTable("routines", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  title: text("title").notNull(),
+  description: text("description"),
+  assigneeId: uuid("assignee_id").notNull().references(() => users.id),
+  creatorId: uuid("creator_id").notNull().references(() => users.id),
+  keyResultId: uuid("key_result_id").references(() => keyResults.id, { onDelete: "set null" }),
+  priority: priorityEnum("priority").notNull().default("normal"),
+  block: prayerEnum("block"),
+  /** Weekdays it runs on, 0 = Sunday, e.g. "1,2,3,4,5,6". Empty when monthDay is set. */
+  days: text("days").notNull().default(""),
+  /** Day of month (1-31) for monthly routines. */
+  monthDay: integer("month_day"),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const tasks = pgTable("tasks", {
   id: uuid("id").primaryKey().defaultRandom(),
   number: serial("number").notNull(),
@@ -95,10 +113,11 @@ export const tasks = pgTable("tasks", {
   keyResultId: uuid("key_result_id").references(() => keyResults.id, { onDelete: "set null" }),
   dueDate: text("due_date"), // YYYY-MM-DD
   block: prayerEnum("block"), // which part of the day
+  routineId: uuid("routine_id").references(() => routines.id, { onDelete: "set null" }),
   completedAt: timestamp("completed_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [index("tasks_assignee_idx").on(t.assigneeId), index("tasks_kr_idx").on(t.keyResultId), uniqueIndex("tasks_number_idx").on(t.number)]);
+}, (t) => [index("tasks_assignee_idx").on(t.assigneeId), index("tasks_kr_idx").on(t.keyResultId), uniqueIndex("tasks_number_idx").on(t.number), uniqueIndex("tasks_routine_day_idx").on(t.routineId, t.dueDate)]);
 
 export const requests = pgTable("requests", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -138,6 +157,7 @@ export const notifications = pgTable("notifications", {
 
 export type User = typeof users.$inferSelect;
 export type Task = typeof tasks.$inferSelect;
+export type Routine = typeof routines.$inferSelect;
 export type Request = typeof requests.$inferSelect;
 export type Objective = typeof objectives.$inferSelect;
 export type KeyResult = typeof keyResults.$inferSelect;

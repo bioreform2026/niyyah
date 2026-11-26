@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { and, desc, eq, ilike, ne, or, sql, gte, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, isNull, ne, or, sql, gte, type SQL } from "drizzle-orm";
 import clsx from "clsx";
 import { Plus, Rows3, Columns3 } from "lucide-react";
 import { db, schema } from "@/db";
@@ -8,11 +8,12 @@ import { getKrOptions, getTeam } from "@/lib/queries";
 import { prettyDate, todayIn, blockLabel } from "@/lib/time";
 import { TaskRow, type RowTask } from "@/components/task-row";
 import { Board } from "@/components/board";
+import { RoutineRow } from "@/components/routine-row";
 import { ComposeButton, Empty } from "@/components/ui";
 
 export const metadata = { title: "Tasks" };
 
-const SCOPES = [["mine", "Assigned to me"], ["delegated", "I delegated"], ["all", "Everyone"]] as const;
+const SCOPES = [["mine", "Assigned to me"], ["delegated", "I delegated"], ["all", "Everyone"], ["routines", "Routines"]] as const;
 
 export default async function TasksPage({ searchParams }: { searchParams: Promise<{ scope?: string; view?: string; q?: string; who?: string; kr?: string }> }) {
   const sp = await searchParams;
@@ -31,19 +32,24 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   if (sp.kr === "none") where.push(sql`${schema.tasks.keyResultId} is null`);
   else if (sp.kr) where.push(eq(schema.tasks.keyResultId, sp.kr));
   if (sp.q) where.push(ilike(schema.tasks.title, `%${sp.q}%`));
+  // missed copies of routines from earlier days are not shown as open work
+  where.push(or(isNull(schema.tasks.routineId), sql`${schema.tasks.dueDate} >= ${today}`, eq(schema.tasks.status, "done"))!);
   // hide done tasks older than two weeks
   where.push(or(ne(schema.tasks.status, "done"), gte(schema.tasks.completedAt, sql`now() - interval '14 days'`))!);
 
-  const rows = await db.select().from(schema.tasks).where(and(...where)).orderBy(
+  const rows = scope === "routines" ? [] : await db.select().from(schema.tasks).where(and(...where)).orderBy(
     sql`case ${schema.tasks.priority} when 'urgent' then 0 when 'high' then 1 when 'normal' then 2 else 3 end`,
     sql`${schema.tasks.dueDate} asc nulls last`, desc(schema.tasks.createdAt)).limit(400);
 
+  const routines = scope === "routines"
+    ? await db.select().from(schema.routines).where(me.role === "admin" ? undefined : or(eq(schema.routines.assigneeId, me.id), eq(schema.routines.creatorId, me.id))).orderBy(desc(schema.routines.active), asc(schema.routines.createdAt))
+    : [];
   const toRow = (t: typeof rows[number]): RowTask => ({
     id: t.id, number: t.number, title: t.title, status: t.status, priority: t.priority,
     kr: t.keyResultId ? krName.get(t.keyResultId) : null,
     dueLabel: t.dueDate ? prettyDate(t.dueDate, today) : null, overdue: !!t.dueDate && t.dueDate < today,
     assignee: t.assigneeId ? byId.get(t.assigneeId) : null, showAssignee: scope !== "mine",
-    meta: t.block && t.dueDate === today ? blockLabel(me, t.block, today) : null,
+    meta: t.block && t.dueDate === today ? blockLabel(me, t.block, today) : null, repeat: !!t.routineId,
   });
   const all = rows.map(toRow);
 
@@ -84,7 +90,16 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
         </div>
       )}
 
-      {!all.length ? (
+      {scope === "routines" ? (
+        routines.length ? (
+          <div className="overflow-hidden rounded-lg border border-line bg-surface">
+            {routines.map((r) => (
+              <RoutineRow key={r.id} r={r} assignee={byId.get(r.assigneeId)} kr={r.keyResultId ? krName.get(r.keyResultId) : null}
+                partOfDay={blockLabel(me, r.block)} canDelete={r.creatorId === me.id || r.assigneeId === me.id || me.role === "admin"} />
+            ))}
+          </div>
+        ) : <Empty title="No routines yet.">Create a task and set Repeat to make one. It will show up on Today on the days it runs.</Empty>
+      ) : !all.length ? (
         <Empty title={sp.q ? `No tasks match “${sp.q}”.` : scope === "delegated" ? "You haven't handed anything off yet." : "Nothing here yet."}>
           Press <kbd>C</kbd> anywhere to add a task.
         </Empty>

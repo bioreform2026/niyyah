@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import clsx from "clsx";
-import { Target, CircleDot, MessageSquareMore, LifeBuoy } from "lucide-react";
+import { Target, CircleDot, MessageSquareMore, LifeBuoy, Repeat } from "lucide-react";
 import { Modal, ModalHead, Avatar, PriorityIcon } from "./ui";
-import { createRequest, createTask } from "@/lib/actions";
+import { createRequest, createRoutine, createTask } from "@/lib/actions";
 import type { Member, KrOption } from "@/lib/queries";
 import type { Prayer } from "@/db/schema";
 
@@ -50,7 +50,7 @@ export function Composer({ me, team, krs }: { me: Me; team: Member[]; krs: KrOpt
 
   const blank = useCallback(() => ({
     title: "", description: "", assigneeId: me.id, priority: "normal", dueDate: me.today as string | "", block: "" as Prayer | "",
-    keyResultId: "", reqType: "update" as "update" | "ticket", toId: team.find((u) => u.id !== me.id)?.id ?? me.id, taskId: "",
+    keyResultId: "", repeat: "none" as "none" | "daily" | "monsat" | "weekly" | "monthly", reqType: "update" as "update" | "ticket", toId: team.find((u) => u.id !== me.id)?.id ?? me.id, taskId: "",
   }), [me, team]);
   const [f, setF] = useState(blank);
   const set = (patch: Partial<ReturnType<typeof blank>>) => setF((s) => ({ ...s, ...patch }));
@@ -85,7 +85,17 @@ export function Composer({ me, team, krs }: { me: Me; team: Member[]; krs: KrOpt
     setError(null);
     start(async () => {
       try {
-        if (kind === "task") {
+        if (kind === "task" && f.repeat !== "none") {
+          const base = due || me.today;
+          const [y, m, d] = base.split("-").map(Number);
+          const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+          const days = f.repeat === "daily" ? [0, 1, 2, 3, 4, 5, 6] : f.repeat === "monsat" ? [1, 2, 3, 4, 5, 6] : f.repeat === "weekly" ? [wd] : [];
+          await createRoutine({
+            title, description: f.description || null, assigneeId: assignee, priority: priority as "normal",
+            block: (block || null) as Prayer | null, keyResultId: f.keyResultId || null, days, monthDay: f.repeat === "monthly" ? d : null,
+          });
+          setOpen(false);
+        } else if (kind === "task") {
           const r = await createTask({
             title, description: f.description || null, assigneeId: assignee, priority: priority as "normal",
             dueDate: due || null, block: (block || null) as Prayer | null, keyResultId: f.keyResultId || null,
@@ -164,6 +174,7 @@ export function Composer({ me, team, krs }: { me: Me; team: Member[]; krs: KrOpt
             </label>
           </div>
 
+          <div className={kind === "task" ? "grid gap-2 sm:grid-cols-[1fr_190px]" : ""}>
           <label className="block">
             <span className="mb-1 flex items-center gap-1.5 text-xs text-ink-3"><Target size={12} /> Moves which key result?</span>
             <select className="field h-9 py-0" value={f.keyResultId} onChange={(e) => set({ keyResultId: e.target.value })}>
@@ -171,6 +182,19 @@ export function Composer({ me, team, krs }: { me: Me; team: Member[]; krs: KrOpt
               {krs.map((k) => <option key={k.id} value={k.id}>{k.quarter} · {k.objective} → {k.title}</option>)}
             </select>
           </label>
+          {kind === "task" && (
+            <label className="block">
+              <span className="mb-1 flex items-center gap-1.5 text-xs text-ink-3"><Repeat size={12} /> Repeat</span>
+              <select className="field h-9 py-0" value={f.repeat} onChange={(e) => set({ repeat: e.target.value as "none" })}>
+                <option value="none">Doesn't repeat</option>
+                <option value="daily">Every day</option>
+                <option value="monsat">Mon to Sat</option>
+                <option value="weekly">Every {["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][(() => { const [y, m, d] = (due || me.today).split("-").map(Number); return new Date(Date.UTC(y, m - 1, d)).getUTCDay(); })()]}</option>
+                <option value="monthly">Monthly on day {Number((due || me.today).slice(8))}</option>
+              </select>
+            </label>
+          )}
+          </div>
 
           {(parsed.assigneeId || parsed.priority || parsed.block || parsed.dueDate) && (
             <p className="flex flex-wrap items-center gap-2 text-xs text-ink-3">
@@ -186,11 +210,11 @@ export function Composer({ me, team, krs }: { me: Me; team: Member[]; krs: KrOpt
         <div className="flex items-center justify-between border-t border-line-2 px-5 py-3">
           <p className="hidden text-xs text-ink-3 sm:block">Type <b>@name</b>, <b>!high</b>, <b>^asr</b> or <b>tomorrow</b> in the title</p>
           <div className="flex items-center gap-3">
-            {kind === "task" && (
+            {kind === "task" && f.repeat === "none" && (
               <label className="flex items-center gap-1.5 text-xs text-ink-2"><input type="checkbox" checked={another} onChange={(e) => setAnother(e.target.checked)} className="accent-forest" /> Create another</label>
             )}
             <button className="btn btn-primary" onClick={submit} disabled={pending}>
-              {pending ? "Saving…" : kind === "task" ? "Create task" : f.reqType === "update" ? "Send request" : "Raise ticket"}
+              {pending ? "Saving…" : kind === "task" ? (f.repeat !== "none" ? "Create routine" : "Create task") : f.reqType === "update" ? "Send request" : "Raise ticket"}
               <kbd className="border-white/30 bg-white/10 text-white/80">⌘↵</kbd>
             </button>
           </div>

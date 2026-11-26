@@ -11,6 +11,7 @@ import { DayArc } from "@/components/day-arc";
 import { SalahTracker } from "@/components/salah";
 import { TaskRow, type RowTask } from "@/components/task-row";
 import { CloseDay } from "@/components/muhasabah";
+import { Rollover } from "@/components/rollover";
 import { Avatar, ComposeButton, ProgressBar } from "@/components/ui";
 import type { Prayer, SalahStatus, Task } from "@/db/schema";
 
@@ -33,10 +34,11 @@ export default async function TodayPage() {
     kr: t.keyResultId ? krName.get(t.keyResultId) : null,
     dueLabel: t.dueDate && t.dueDate < today ? prettyDate(t.dueDate, today) : null,
     overdue: !!t.dueDate && t.dueDate < today,
-    assignee: byId.get(t.creatorId), showAssignee: t.creatorId !== me.id,
+    assignee: byId.get(t.creatorId), showAssignee: t.creatorId !== me.id, repeat: !!t.routineId,
   });
   const open = d.myTasks.filter((t) => t.status !== "done");
   const doneToday = d.myTasks.filter((t) => t.status === "done");
+  const overdue = open.filter((t) => t.dueDate && t.dueDate < today && !t.routineId).length;
   const anytime = open.filter((t) => !t.block);
   const inBlock = (b: Prayer) => open.filter((t) => t.block === b);
 
@@ -88,6 +90,7 @@ export default async function TodayPage() {
 
       <div className="mt-7 grid grid-cols-[minmax(0,1fr)] gap-7 lg:grid-cols-[1fr_340px]">
         <section aria-label="Your day" className="min-w-0 space-y-6">
+          {overdue > 0 && <Rollover count={overdue} />}
           {anytime.length > 0 && (
             <Group title="Anytime today" note={`${anytime.length} open`}>
               {anytime.map((t) => <TaskRow key={t.id} t={toRow(t)} />)}

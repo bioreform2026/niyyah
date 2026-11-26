@@ -10,8 +10,9 @@ import type { Prayer, SalahStatus } from "@/db/schema";
 import { currentUser, endSession, requireUser, startSession } from "./auth";
 import { todayIn } from "./time";
 import { CITIES } from "./cities";
+import { describeRepeat, materializeRoutines } from "./routines";
 
-const { users, tasks, requests, comments, notifications, salahLogs, dayLogs, objectives, keyResults, krCheckins } = schema;
+const { users, tasks, routines, requests, comments, notifications, salahLogs, dayLogs, objectives, keyResults, krCheckins } = schema;
 
 const refresh = () => revalidatePath("/", "layout");
 
@@ -111,6 +112,57 @@ export async function deleteTask(id: string) {
   await db.delete(tasks).where(eq(tasks.id, id));
   refresh();
   redirect("/tasks");
+}
+
+/* ---------------- routines & rollover ---------------- */
+
+const routineInput = z.object({
+  title: z.string().trim().min(1).max(300),
+  description: z.string().max(10000).optional().nullable(),
+  assigneeId: z.string().uuid(),
+  priority: z.enum(["low", "normal", "high", "urgent"]).default("normal"),
+  block: z.enum(["fajr", "dhuhr", "asr", "maghrib", "isha"]).optional().nullable(),
+  keyResultId: z.string().uuid().optional().nullable(),
+  days: z.array(z.number().int().min(0).max(6)).default([]),
+  monthDay: z.number().int().min(1).max(31).optional().nullable(),
+});
+
+export async function createRoutine(input: z.input<typeof routineInput>) {
+  const me = await requireUser();
+  const d = routineInput.parse(input);
+  if (!d.monthDay && !d.days.length) throw new Error("Pick at least one day for the routine");
+  const [r] = await db.insert(routines).values({
+    ...d, days: d.monthDay ? "" : [...new Set(d.days)].sort().join(","), monthDay: d.monthDay ?? null, creatorId: me.id,
+  }).returning();
+  const [assignee] = await db.select().from(users).where(eq(users.id, r.assigneeId));
+  if (assignee) await materializeRoutines(assignee.id, todayIn(assignee.timezone));
+  await notify(r.assigneeId, me.id, `${me.name} set up a routine for you: “${r.title}” (${describeRepeat(r)})`, "/tasks?scope=routines");
+  refresh();
+}
+
+export async function updateRoutine(id: string, patch: { active?: boolean; title?: string; assigneeId?: string; days?: number[]; monthDay?: number | null; block?: Prayer | null }) {
+  await requireUser();
+  const values: Partial<typeof routines.$inferInsert> = { ...patch, days: patch.days ? [...new Set(patch.days)].sort().join(",") : undefined };
+  await db.update(routines).set(values).where(eq(routines.id, id));
+  refresh();
+}
+
+export async function deleteRoutine(id: string) {
+  const me = await requireUser();
+  const [r] = await db.select().from(routines).where(eq(routines.id, id));
+  if (!r) return;
+  if (r.creatorId !== me.id && r.assigneeId !== me.id && me.role !== "admin") throw new Error("Only the creator, the assignee or an admin can delete a routine");
+  await db.delete(routines).where(eq(routines.id, id)); // past tasks stay, unlinked
+  refresh();
+}
+
+/** Move all of my overdue open tasks to today. */
+export async function rollOverdue() {
+  const me = await requireUser();
+  const today = todayIn(me.timezone);
+  await db.update(tasks).set({ dueDate: today, updatedAt: new Date() })
+    .where(and(eq(tasks.assigneeId, me.id), sql`${tasks.status} <> 'done'`, sql`${tasks.dueDate} < ${today}`, isNull(tasks.routineId)));
+  refresh();
 }
 
 /* ---------------- comments ---------------- */
