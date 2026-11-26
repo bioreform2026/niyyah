@@ -96,7 +96,8 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
           <div className="overflow-hidden rounded-lg border border-line bg-surface">
             {routines.map((r) => (
               <RoutineRow key={r.id} r={r} assignee={byId.get(r.assigneeId)} kr={r.keyResultId ? krName.get(r.keyResultId) : null}
-                partOfDay={blockLabel(me, r.block)} canDelete={r.creatorId === me.id || r.assigneeId === me.id || me.role === "admin"} />
+                partOfDay={blockLabel(me, r.block)} canDelete={r.creatorId === me.id || r.assigneeId === me.id || me.role === "admin"}
+                team={team} krs={krs} faith={me.faithMode} />
             ))}
           </div>
         ) : <Empty title="No routines yet.">Create a task and set Repeat to make one. It will show up on Today on the days it runs.</Empty>

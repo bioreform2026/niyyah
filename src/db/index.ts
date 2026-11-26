@@ -13,9 +13,13 @@ const g = globalThis as unknown as { __db?: DB };
 function create(): DB {
   if (isNeon) {
     // Neon over HTTP: one round trip per query and no connection handshake, which suits serverless.
+    const client = neon(url);
+    // Log where the database and this function run, and one round-trip time, once per cold start.
     const host = new URL(url).hostname;
-    console.log(`[db] neon-http host region=${host.split(".")[1]} function region=${process.env.VERCEL_REGION ?? "local"}`);
-    return drizzleNeon(neon(url), { schema }) as unknown as DB;
+    const region = host.split(".").find((p) => /^[a-z]{2}-[a-z]+-\d$/.test(p)) ?? host;
+    const t = Date.now();
+    client`select 1`.then(() => console.log(`[db] neon region=${region} function region=${process.env.VERCEL_REGION ?? "local"} round trip=${Date.now() - t}ms`)).catch(() => {});
+    return drizzleNeon(client, { schema }) as unknown as DB;
   }
   return drizzlePg(postgres(url, { prepare: false, max: 5 }), { schema });
 }

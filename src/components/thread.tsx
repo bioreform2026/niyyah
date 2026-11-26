@@ -2,10 +2,10 @@
 
 import { useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import clsx from "clsx";
-import { addComment } from "@/lib/actions";
+import { addComment, deleteComment, editComment } from "@/lib/actions";
 import { Avatar } from "./ui";
 
-type C = { id: string; body: string; createdAt: string; author?: { name: string; color: string } | null };
+type C = { id: string; body: string; createdAt: string; author?: { name: string; color: string } | null; mine?: boolean; canDelete?: boolean };
 type P = { id: string; name: string; color: string };
 
 /** Render @mentions as highlighted names. */
@@ -63,15 +63,7 @@ export function Thread({ parentType, parentId, items, me, team = [], placeholder
     <section aria-label="Activity">
       <h2 className="mb-3 text-[15px] font-semibold">Conversation</h2>
       <ol className="space-y-4">
-        {items.map((c) => (
-          <li key={c.id} className="flex gap-3">
-            <Avatar user={c.author} size={28} />
-            <div className="min-w-0 flex-1">
-              <p className="text-[13px]"><b className="font-semibold">{c.author?.name}</b> <time className="ml-1 text-ink-3" dateTime={c.createdAt}>{new Date(c.createdAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</time></p>
-              <p className="mt-0.5 whitespace-pre-wrap text-ink"><Body text={c.body} /></p>
-            </div>
-          </li>
-        ))}
+        {items.map((c) => <Comment key={c.id} c={c} />)}
       </ol>
       <div className="mt-4 flex gap-3">
         <Avatar user={me} size={28} />
@@ -105,5 +97,40 @@ export function Thread({ parentType, parentId, items, me, team = [], placeholder
         </div>
       </div>
     </section>
+  );
+}
+
+function Comment({ c }: { c: C }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(c.body);
+  const [gone, setGone] = useState(false);
+  const [pending, start] = useTransition();
+  if (gone) return null;
+  return (
+    <li className="group flex gap-3">
+      <Avatar user={c.author} size={28} />
+      <div className="min-w-0 flex-1">
+        <p className="flex items-center gap-2 text-[13px]">
+          <b className="font-semibold">{c.author?.name}</b>
+          <time className="text-ink-3" dateTime={c.createdAt}>{new Date(c.createdAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</time>
+          {!editing && (c.mine || c.canDelete) && (
+            <span className="ml-auto flex gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 max-md:opacity-100">
+              {c.mine && <button className="text-xs text-ink-3 hover:text-ink" onClick={() => { setText(c.body); setEditing(true); }}>Edit</button>}
+              {c.canDelete && <button className="text-xs text-ink-3 hover:text-urgent" onClick={() => confirm("Delete this comment?") && start(async () => { setGone(true); await deleteComment(c.id); })}>Delete</button>}
+            </span>
+          )}
+        </p>
+        {editing ? (
+          <div className="mt-1">
+            <textarea autoFocus rows={3} className="field resize-y" value={text} onChange={(e) => setText(e.target.value)} aria-label="Edit comment"
+              onKeyDown={(e) => { if (e.key === "Escape") setEditing(false); if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); start(async () => { await editComment(c.id, text); setEditing(false); }); } }} />
+            <div className="mt-1.5 flex justify-end gap-2">
+              <button className="btn btn-quiet h-7 text-[13px]" onClick={() => setEditing(false)}>Cancel</button>
+              <button className="btn btn-primary h-7 text-[13px]" disabled={pending || !text.trim()} onClick={() => start(async () => { await editComment(c.id, text); setEditing(false); })}>{pending ? "Saving…" : "Save"}</button>
+            </div>
+          </div>
+        ) : <p className="mt-0.5 whitespace-pre-wrap text-ink"><Body text={c.body} /></p>}
+      </div>
+    </li>
   );
 }

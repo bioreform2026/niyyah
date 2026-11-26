@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { KeyRound, UserPlus } from "lucide-react";
+import { KeyRound, Pencil, UserPlus } from "lucide-react";
 import { Modal, ModalHead } from "./ui";
 import { addMember, resetPassword, updateMember } from "@/lib/actions";
 
@@ -87,6 +87,35 @@ export function ResetPassword({ id, name }: { id: string; name: string }) {
             const r = await resetPassword(id, pw);
             setMsg(r.error ? { text: r.error } : { ok: true, text: "Password reset." });
           })}>{pending ? "Saving…" : "Reset password"}</button>}
+        </div>
+      </Modal>
+    </>
+  );
+}
+
+export function EditMember({ u }: { u: { id: string; name: string; title: string | null; city: string } }) {
+  const [open, setOpen] = useState(false);
+  const init = { name: u.name, title: u.title ?? "", city: u.city };
+  const [f, setF] = useState(init);
+  const [err, setErr] = useState("");
+  const [pending, start] = useTransition();
+  return (
+    <>
+      <button className="btn btn-quiet h-7 px-2 text-[13px]" onClick={() => { setF(init); setErr(""); setOpen(true); }}><Pencil size={14} /> Edit</button>
+      <Modal open={open} onClose={() => setOpen(false)} label="Edit member" width={480}>
+        <ModalHead title={`Edit ${u.name.split(" ")[0]}`} onClose={() => setOpen(false)} />
+        <div className="space-y-3 px-5 py-4">
+          <label className="block"><span className="mb-1 block font-medium">Full name</span><input className="field" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
+          <label className="block"><span className="mb-1 block font-medium">Title</span><input className="field" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></label>
+          <L label="City"><select className="field" value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })}>{CITY_NAMES.map((c) => <option key={c}>{c}</option>)}</select></L>
+          {err && <p className="text-sm text-urgent">{err}</p>}
+        </div>
+        <div className="flex justify-end gap-2 border-t border-line-2 px-5 py-3">
+          <button className="btn btn-quiet" onClick={() => setOpen(false)}>Cancel</button>
+          <button className="btn btn-primary" disabled={pending} onClick={() => {
+            if (f.name.trim().length < 2) return setErr("Enter a full name.");
+            start(async () => { await updateMember(u.id, { name: f.name.trim(), title: f.title.trim() || null, city: f.city }); setOpen(false); });
+          }}>{pending ? "Saving…" : "Save changes"}</button>
         </div>
       </Modal>
     </>

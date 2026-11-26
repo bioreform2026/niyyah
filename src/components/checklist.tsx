@@ -3,7 +3,7 @@
 import { useOptimistic, useRef, useState, useTransition } from "react";
 import clsx from "clsx";
 import { Check, Plus, X } from "lucide-react";
-import { addChecklistItem, deleteChecklistItem, toggleChecklistItem } from "@/lib/actions";
+import { addChecklistItem, deleteChecklistItem, renameChecklistItem, toggleChecklistItem } from "@/lib/actions";
 
 type Item = { id: string; text: string; done: boolean };
 
@@ -43,7 +43,7 @@ export function Checklist({ taskId, items }: { taskId: string; items: Item[] }) 
               onClick={() => !i.id.startsWith("tmp") && start(async () => { apply({ type: "toggle", id: i.id }); await toggleChecklistItem(i.id, !i.done); })}>
               {i.done && <Check size={11} strokeWidth={3} />}
             </button>
-            <span className={clsx("flex-1", i.done && "text-ink-3 line-through decoration-ink-3/50")}>{i.text}</span>
+            <StepText item={i} />
             <button aria-label={`Remove ${i.text}`} className="btn btn-quiet h-6 px-1 opacity-0 group-hover:opacity-100 focus:opacity-100"
               onClick={() => !i.id.startsWith("tmp") && start(async () => { apply({ type: "remove", id: i.id }); await deleteChecklistItem(i.id); })}><X size={13} /></button>
           </li>
@@ -55,5 +55,27 @@ export function Checklist({ taskId, items }: { taskId: string; items: Item[] }) 
           placeholder="Add a step and press Enter" aria-label="New checklist step" className="h-8 flex-1 bg-transparent outline-none placeholder:text-ink-3 focus-visible:outline-none" />
       </div>
     </section>
+  );
+}
+
+function StepText({ item }: { item: Item }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(item.text);
+  const [shown, setShown] = useState(item.text);
+  const [, start] = useTransition();
+  const save = () => {
+    setEditing(false);
+    const t = text.trim();
+    if (!t || t === shown || item.id.startsWith("tmp")) { setText(shown); return; }
+    setShown(t);
+    start(() => renameChecklistItem(item.id, t));
+  };
+  if (editing) return (
+    <input autoFocus value={text} onChange={(e) => setText(e.target.value)} onBlur={save} aria-label="Rename step"
+      onKeyDown={(e) => { if (e.key === "Enter") save(); if (e.key === "Escape") { setText(shown); setEditing(false); } }}
+      className="h-7 flex-1 rounded border border-line bg-surface px-2 outline-none focus:border-forest-2" />
+  );
+  return (
+    <button onClick={() => setEditing(true)} title="Click to rename" className={clsx("flex-1 cursor-text text-left", item.done && "text-ink-3 line-through decoration-ink-3/50")}>{shown}</button>
   );
 }

@@ -2,13 +2,15 @@ import Link from "next/link";
 import { Suspense } from "react";
 import clsx from "clsx";
 import { Plus } from "lucide-react";
+import { and, eq } from "drizzle-orm";
+import { db, schema } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { getOkrs, getQuarters, getTeam } from "@/lib/queries";
 import { fmtMetric, health, krProgress, quarterElapsed } from "@/lib/okr";
 import { prettyDate, todayIn } from "@/lib/time";
 import { Avatar, ComposeButton, Empty, ProgressBar } from "@/components/ui";
 import { TaskRow } from "@/components/task-row";
-import { AddKeyResult, CheckIn, DeleteKr, DeleteObjective, NewObjective } from "@/components/okr-client";
+import { AddKeyResult, CheckIn, DeleteKr, EditKeyResult, EditObjective, NewObjective, RestoreObjective } from "@/components/okr-client";
 
 export const metadata = { title: "OKRs" };
 
@@ -24,8 +26,9 @@ export default async function OkrsPage({ searchParams }: { searchParams: Promise
   const me = await requireUser();
   const { current, all } = await getQuarters(me);
   const quarter = sp.q && /^\d{4}-Q[1-4]$/.test(sp.q) ? sp.q : current;
-  const [{ objs, krs, tallies, linked }, team] = await Promise.all([getOkrs(quarter), getTeam()]);
+  const [{ objs, krs, tallies, linked, checkins }, team] = await Promise.all([getOkrs(quarter), getTeam()]);
   const byId = new Map(team.map((u) => [u.id, u]));
+  const archived = await db.select().from(schema.objectives).where(and(eq(schema.objectives.quarter, quarter), eq(schema.objectives.archived, true)));
   const expected = quarterElapsed(quarter);
   const today = todayIn(me.timezone);
   const week = Math.min(13, Math.max(1, Math.ceil(expected * 13)));
@@ -82,7 +85,7 @@ export default async function OkrsPage({ searchParams }: { searchParams: Promise
                     {o.description && <p className="mt-0.5 text-ink-2">{o.description}</p>}
                     <p className="mt-1 flex items-center gap-1.5 text-xs text-ink-3"><Avatar user={byId.get(o.ownerId)} size={16} /> {byId.get(o.ownerId)?.name}, {Math.round(op * 100)}% overall</p>
                   </div>
-                  {me.role === "admin" && <DeleteObjective id={o.id} />}
+                  <EditObjective o={o} team={team} canDelete={o.ownerId === me.id || me.role === "admin"} />
                 </div>
                 <div className="overflow-hidden rounded-lg border border-line bg-surface">
                   {mine.map(({ k, p, h }, ki) => {
@@ -107,9 +110,10 @@ export default async function OkrsPage({ searchParams }: { searchParams: Promise
                             <div className="mb-1 flex justify-between text-xs"><span className={HEALTH[h].cls}>{HEALTH[h].label}</span><span className="font-medium">{Math.round(p * 100)}%</span></div>
                             <ProgressBar value={p} expected={Math.min(1, expected)} tone={h === "risk" ? "urgent" : h === "watch" ? "high" : "forest"} />
                           </div>
-                          <div className="flex items-center gap-1 md:w-[190px] md:justify-end">
+                          <div className="flex items-center gap-1 md:w-[220px] md:justify-end">
                             <CheckIn kr={k} />
                             <ComposeButton kind="task" defaults={{ keyResultId: k.id, assigneeId: k.ownerId }} label="Add task to this key result" className="btn btn-quiet h-7 px-2 text-[13px]"><Plus size={14} /> Task</ComposeButton>
+                            <EditKeyResult kr={k} team={team} history={checkins.filter((c) => c.keyResultId === k.id).slice(0, 20).map((c) => ({ id: c.id, value: c.value, confidence: c.confidence, note: c.note, createdAt: c.createdAt.toISOString(), by: byId.get(c.userId)?.name.split(" ")[0] }))} />
                             <DeleteKr id={k.id} />
                           </div>
                         </div>
@@ -131,7 +135,20 @@ export default async function OkrsPage({ searchParams }: { searchParams: Promise
           })}
         </div>
       )}
+      <Archived items={archived} />
     </div>
+  );
+}
+
+function Archived({ items }: { items: { id: string; title: string }[] }) {
+  if (!items.length) return null;
+  return (
+    <details className="mt-10">
+      <summary className="cursor-pointer text-ink-3 hover:text-ink-2">{items.length} archived objective{items.length === 1 ? "" : "s"}</summary>
+      <ul className="mt-2 space-y-1">
+        {items.map((o) => <li key={o.id} className="flex items-center gap-3 rounded-md border border-line bg-surface px-3 py-2"><span className="flex-1 text-ink-2">{o.title}</span><RestoreObjective id={o.id} /></li>)}
+      </ul>
+    </details>
   );
 }
 

@@ -101,11 +101,12 @@ export async function getOkrs(quarter: string) {
   ]);
   const krs = krRows.map((r) => r.kr);
   const ids = krs.map((k) => k.id);
-  const [tallies, linked] = await Promise.all([
+  const [tallies, linked, checkins] = await Promise.all([
     taskTallies(ids),
     ids.length ? db.select().from(tasks).where(inArray(tasks.keyResultId, ids)).orderBy(asc(tasks.status), desc(tasks.createdAt)) : Promise.resolve([]),
+    ids.length ? db.select().from(schema.krCheckins).where(inArray(schema.krCheckins.keyResultId, ids)).orderBy(desc(schema.krCheckins.createdAt)).limit(400) : Promise.resolve([]),
   ]);
-  return { objs, krs, tallies, linked };
+  return { objs, krs, tallies, linked, checkins };
 }
 
 export async function getQuarters(me: User) {

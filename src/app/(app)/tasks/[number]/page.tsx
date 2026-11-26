@@ -51,7 +51,7 @@ export default async function TaskPage({ params }: { params: Promise<{ number: s
           )}
           <div className="mt-8">
             <Thread parentType="task" parentId={t.id} me={me} team={team.filter((u) => u.id !== me.id)}
-              items={comments.map((c) => ({ id: c.id, body: c.body, createdAt: c.createdAt.toISOString(), author: byId.get(c.authorId) }))} />
+              items={comments.map((c) => ({ id: c.id, body: c.body, createdAt: c.createdAt.toISOString(), author: byId.get(c.authorId), mine: c.authorId === me.id, canDelete: c.authorId === me.id || me.role === "admin" }))} />
           </div>
         </div>
         <aside className="lg:sticky lg:top-6 lg:self-start">

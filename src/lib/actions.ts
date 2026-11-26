@@ -9,7 +9,7 @@ import { z } from "zod";
 import { db, schema } from "@/db";
 import type { Prayer, SalahStatus } from "@/db/schema";
 import { currentUser, endSession, requireUser, startSession } from "./auth";
-import { todayIn } from "./time";
+import { addDays, todayIn } from "./time";
 import { CITIES } from "./cities";
 import { describeRepeat, materializeRoutines } from "./routines";
 import { pushTo } from "./push";
@@ -144,7 +144,7 @@ export async function createRoutine(input: z.input<typeof routineInput>) {
   refresh();
 }
 
-export async function updateRoutine(id: string, patch: { active?: boolean; title?: string; assigneeId?: string; days?: number[]; monthDay?: number | null; block?: Prayer | null }) {
+export async function updateRoutine(id: string, patch: { active?: boolean; title?: string; assigneeId?: string; days?: number[]; monthDay?: number | null; block?: Prayer | null; priority?: "low" | "normal" | "high" | "urgent"; keyResultId?: string | null }) {
   await requireUser();
   const values: Partial<typeof routines.$inferInsert> = { ...patch, days: patch.days ? [...new Set(patch.days)].sort().join(",") : undefined };
   await db.update(routines).set(values).where(eq(routines.id, id));
@@ -183,6 +183,14 @@ export async function addChecklistItem(taskId: string, text: string) {
 export async function toggleChecklistItem(id: string, done: boolean) {
   await requireUser();
   await db.update(checklistItems).set({ done }).where(eq(checklistItems.id, id));
+  refresh();
+}
+
+export async function renameChecklistItem(id: string, text: string) {
+  await requireUser();
+  const t = text.trim();
+  if (!t) return;
+  await db.update(checklistItems).set({ text: t.slice(0, 500) }).where(eq(checklistItems.id, id));
   refresh();
 }
 
@@ -232,6 +240,25 @@ export async function addComment(parentType: "task" | "request", parentId: strin
   refresh();
 }
 
+export async function editComment(id: string, body: string) {
+  const me = await requireUser();
+  const text = body.trim();
+  if (!text) return;
+  const [c] = await db.select().from(comments).where(eq(comments.id, id));
+  if (!c || c.authorId !== me.id) throw new Error("You can only edit your own comments");
+  await db.update(comments).set({ body: text }).where(eq(comments.id, id));
+  refresh();
+}
+
+export async function deleteComment(id: string) {
+  const me = await requireUser();
+  const [c] = await db.select().from(comments).where(eq(comments.id, id));
+  if (!c) return;
+  if (c.authorId !== me.id && me.role !== "admin") throw new Error("You can only delete your own comments");
+  await db.delete(comments).where(eq(comments.id, id));
+  refresh();
+}
+
 /* ---------------- requests (tickets & update asks) ---------------- */
 
 const requestInput = z.object({
@@ -262,6 +289,29 @@ export async function setRequestStatus(id: string, status: "open" | "answered" |
   refresh();
 }
 
+export async function updateRequest(id: string, patch: { title?: string; body?: string | null; toId?: string; priority?: "low" | "normal" | "high" | "urgent"; dueDate?: string | null; type?: "ticket" | "update" }) {
+  const me = await requireUser();
+  const [r] = await db.select().from(requests).where(eq(requests.id, id));
+  if (!r) return;
+  if (r.fromId !== me.id && me.role !== "admin") throw new Error("Only the person who raised it or an admin can edit this");
+  const d = requestInput.partial().parse(patch);
+  if (d.title !== undefined && !d.title) throw new Error("A request needs a title");
+  await db.update(requests).set({ ...d, updatedAt: new Date() }).where(eq(requests.id, id));
+  if (d.toId && d.toId !== r.toId) await notify(d.toId, me.id, `${me.name} sent you “${d.title ?? r.title}”`, `/requests/${r.number}`);
+  refresh();
+}
+
+export async function deleteRequest(id: string) {
+  const me = await requireUser();
+  const [r] = await db.select().from(requests).where(eq(requests.id, id));
+  if (!r) return;
+  if (r.fromId !== me.id && me.role !== "admin") throw new Error("Only the person who raised it or an admin can delete this");
+  await db.delete(comments).where(and(eq(comments.parentType, "request"), eq(comments.parentId, id)));
+  await db.delete(requests).where(eq(requests.id, id));
+  refresh();
+  redirect("/requests");
+}
+
 /** Convert a ticket into a task for the recipient, keeping the link. */
 export async function requestToTask(id: string) {
   const me = await requireUser();
@@ -280,7 +330,9 @@ export async function requestToTask(id: string) {
 export async function logSalah(prayer: Prayer, status: SalahStatus | null, date?: string) {
   const me = await requireUser();
   if (!me.faithMode) return;
-  const d = date ?? todayIn(me.timezone);
+  const today = todayIn(me.timezone);
+  const d = date ?? today;
+  if (d !== today && d !== addDays(today, -1)) throw new Error("You can log today and yesterday");
   if (!status) {
     await db.delete(salahLogs).where(and(eq(salahLogs.userId, me.id), eq(salahLogs.date, d), eq(salahLogs.prayer, prayer)));
   } else {
@@ -317,7 +369,10 @@ export async function updateObjective(id: string, patch: { title?: string; descr
 }
 
 export async function deleteObjective(id: string) {
-  await requireAdmin();
+  const me = await requireUser();
+  const [o] = await db.select().from(objectives).where(eq(objectives.id, id));
+  if (!o) return;
+  if (o.ownerId !== me.id && me.role !== "admin") throw new Error("Only the owner or an admin can delete an objective");
   await db.delete(objectives).where(eq(objectives.id, id));
   refresh();
 }
@@ -336,6 +391,13 @@ export async function createKeyResult(input: z.input<typeof krInput>) {
   const me = await requireUser();
   const d = krInput.parse(input);
   await db.insert(keyResults).values({ ...d, ownerId: d.ownerId ?? me.id, currentValue: d.startValue });
+  refresh();
+}
+
+export async function updateKeyResult(id: string, patch: { title?: string; ownerId?: string; startValue?: number; targetValue?: number; unit?: string | null }) {
+  await requireUser();
+  if (patch.title !== undefined && !patch.title.trim()) throw new Error("A key result needs a title");
+  await db.update(keyResults).set({ ...patch, title: patch.title?.trim() }).where(eq(keyResults.id, id));
   refresh();
 }
 
@@ -381,8 +443,10 @@ export async function addMember(input: z.input<typeof memberInput>) {
   return { ok: true };
 }
 
-export async function updateMember(id: string, patch: { faithMode?: boolean; role?: "admin" | "member"; active?: boolean; title?: string | null }) {
+export async function updateMember(id: string, patch: { faithMode?: boolean; role?: "admin" | "member"; active?: boolean; title?: string | null; name?: string; city?: string }) {
   const me = await requireAdmin();
+  if (patch.name !== undefined && patch.name.trim().length < 2) throw new Error("Enter a full name");
+  if (patch.city) Object.assign(patch, CITIES[patch.city] ?? {});
   if (id === me.id && (patch.role === "member" || patch.active === false)) throw new Error("You can't remove your own admin access");
   await db.update(users).set(patch).where(eq(users.id, id));
   refresh();

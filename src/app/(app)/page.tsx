@@ -59,7 +59,12 @@ export default async function TodayPage() {
 
   // salah
   const todayLogs: Partial<Record<Prayer, SalahStatus>> = {};
-  for (const l of d.salah) if (l.date === today) todayLogs[l.prayer as Prayer] = l.status as SalahStatus;
+  const yesterdayLogs: Partial<Record<Prayer, SalahStatus>> = {};
+  const yesterday = addDays(today, -1);
+  for (const l of d.salah) {
+    if (l.date === today) todayLogs[l.prayer as Prayer] = l.status as SalahStatus;
+    if (l.date === yesterday) yesterdayLogs[l.prayer as Prayer] = l.status as SalahStatus;
+  }
   const times = me.faithMode ? salahTimes(me, today) : null;
   const week = Array.from({ length: 7 }, (_, i) => {
     const date = addDays(today, i - 6);
@@ -133,7 +138,7 @@ export default async function TodayPage() {
 
         <aside className="space-y-4">
           {me.faithMode && times && (
-            <SalahTracker date={today} logs={todayLogs} streak={salahStreak(d.salah, today)} week={week}
+            <SalahTracker date={today} logs={todayLogs} yesterday={yesterday} yesterdayLogs={yesterdayLogs} streak={salahStreak(d.salah, today)} week={week}
               prayers={blocks.map((b) => ({ id: b.id, label: b.label === "Jumu'ah" ? "Jumu'ah" : b.label, time: fmtTime(b.start, me.timezone), started: now >= b.start }))} />
           )}
 

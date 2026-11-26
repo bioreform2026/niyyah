@@ -2,9 +2,9 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Plus, Trash2 } from "lucide-react";
+import { Archive, Pencil, Plus, Trash2 } from "lucide-react";
 import { Modal, ModalHead } from "./ui";
-import { checkInKeyResult, createKeyResult, createObjective, deleteKeyResult, deleteObjective } from "@/lib/actions";
+import { checkInKeyResult, createKeyResult, createObjective, deleteKeyResult, deleteObjective, updateKeyResult, updateObjective } from "@/lib/actions";
 import type { Member } from "@/lib/queries";
 
 function Footer({ onCancel, pending, label, onSave }: { onCancel: () => void; pending: boolean; label: string; onSave: () => void }) {
@@ -133,4 +133,100 @@ export function DeleteKr({ id }: { id: string }) {
 export function DeleteObjective({ id }: { id: string }) {
   const [, start] = useTransition();
   return <button className="btn btn-quiet h-7 px-2 text-[13px]" onClick={() => confirm("Delete this objective and its key results?") && start(() => deleteObjective(id))}><Trash2 size={14} /> Delete</button>;
+}
+
+export function EditObjective({ o, team, canDelete }: { o: { id: string; title: string; description: string | null; ownerId: string }; team: Member[]; canDelete: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState({ title: o.title, description: o.description ?? "", ownerId: o.ownerId });
+  const [err, setErr] = useState("");
+  const [pending, start] = useTransition();
+  return (
+    <>
+      <button className="btn btn-quiet h-7 px-2 text-[13px]" onClick={() => { setF({ title: o.title, description: o.description ?? "", ownerId: o.ownerId }); setOpen(true); }}><Pencil size={14} /> Edit</button>
+      <Modal open={open} onClose={() => setOpen(false)} label="Edit objective">
+        <ModalHead title="Edit objective" onClose={() => setOpen(false)} />
+        <div className="space-y-3 px-5 py-4">
+          <L label="Objective"><input autoFocus className="field" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></L>
+          <L label="Why it matters"><textarea rows={2} className="field resize-none" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></L>
+          <L label="Owner"><select className="field" value={f.ownerId} onChange={(e) => setF({ ...f, ownerId: e.target.value })}>{team.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></L>
+          {err && <p className="text-sm text-urgent">{err}</p>}
+        </div>
+        <div className="flex flex-wrap items-center gap-2 border-t border-line-2 px-5 py-3">
+          <button className="btn btn-quiet" disabled={pending} onClick={() => confirm("Archive this objective? It leaves the OKR page but its history stays.") && start(async () => { await updateObjective(o.id, { archived: true }); setOpen(false); })}><Archive size={14} /> Archive</button>
+          {canDelete && <button className="btn btn-quiet text-urgent" disabled={pending} onClick={() => confirm("Delete this objective and its key results? Linked tasks stay. This can't be undone.") && start(async () => { await deleteObjective(o.id); setOpen(false); })}><Trash2 size={14} /> Delete</button>}
+          <span className="flex-1" />
+          <button className="btn btn-quiet" onClick={() => setOpen(false)}>Cancel</button>
+          <button className="btn btn-primary" disabled={pending} onClick={() => {
+            if (!f.title.trim()) return setErr("Write the objective first.");
+            start(async () => { await updateObjective(o.id, { title: f.title.trim(), description: f.description.trim() || null, ownerId: f.ownerId }); setOpen(false); });
+          }}>{pending ? "Saving…" : "Save changes"}</button>
+        </div>
+      </Modal>
+    </>
+  );
+}
+
+type KR = { id: string; title: string; ownerId: string; metric: string; startValue: number; targetValue: number; unit: string | null };
+type Ci = { id: string; value: number; confidence: number; note: string | null; createdAt: string; by?: string };
+
+export function EditKeyResult({ kr, team, history }: { kr: KR; team: Member[]; history: Ci[] }) {
+  const [open, setOpen] = useState(false);
+  const init = { title: kr.title, ownerId: kr.ownerId, startValue: String(kr.startValue), targetValue: String(kr.targetValue), unit: kr.unit ?? "" };
+  const [f, setF] = useState(init);
+  const [err, setErr] = useState("");
+  const [pending, start] = useTransition();
+  const fmt = (v: number) => kr.metric === "percent" ? `${v}%` : kr.metric === "currency" ? `${kr.unit || "₹"}${v.toLocaleString("en-IN")}` : `${v.toLocaleString("en-IN")}${kr.unit ? ` ${kr.unit}` : ""}`;
+  return (
+    <>
+      <button aria-label="Edit key result" className="btn btn-quiet h-7 px-1.5" onClick={() => { setF(init); setErr(""); setOpen(true); }}><Pencil size={14} /></button>
+      <Modal open={open} onClose={() => setOpen(false)} label="Edit key result" width={600}>
+        <ModalHead title="Edit key result" onClose={() => setOpen(false)} />
+        <div className="space-y-3 px-5 py-4">
+          <L label="Key result"><input className="field" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></L>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="col-span-2 sm:col-span-1"><L label="Owner"><select className="field" value={f.ownerId} onChange={(e) => setF({ ...f, ownerId: e.target.value })}>{team.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></L></div>
+            {kr.metric !== "tasks" && <>
+              <L label="Start"><input inputMode="decimal" className="field" value={f.startValue} onChange={(e) => setF({ ...f, startValue: e.target.value })} /></L>
+              <L label="Target"><input inputMode="decimal" className="field" value={f.targetValue} onChange={(e) => setF({ ...f, targetValue: e.target.value })} /></L>
+              <L label={kr.metric === "currency" ? "Currency" : "Unit"}><input className="field" value={f.unit} onChange={(e) => setF({ ...f, unit: e.target.value })} /></L>
+            </>}
+          </div>
+          {err && <p className="text-sm text-urgent">{err}</p>}
+          {kr.metric !== "tasks" && (
+            <div>
+              <p className="mb-1 font-medium">Check-in history</p>
+              {history.length ? (
+                <ol className="max-h-56 space-y-2 overflow-y-auto rounded-md border border-line-2 p-2">
+                  {history.map((c) => (
+                    <li key={c.id} className="text-[13px]">
+                      <span className="font-medium">{fmt(c.value)}</span>
+                      <span className="text-ink-3"> confidence {c.confidence}/10, {c.by ? `${c.by}, ` : ""}{new Date(c.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span>
+                      {c.note && <p className="text-ink-2">{c.note}</p>}
+                    </li>
+                  ))}
+                </ol>
+              ) : <p className="text-ink-3">No check-ins yet.</p>}
+            </div>
+          )}
+        </div>
+        <div className="flex justify-end gap-2 border-t border-line-2 px-5 py-3">
+          <button className="btn btn-quiet" onClick={() => setOpen(false)}>Cancel</button>
+          <button className="btn btn-primary" disabled={pending} onClick={() => {
+            if (!f.title.trim()) return setErr("Write the key result first.");
+            if (kr.metric !== "tasks" && (!Number.isFinite(Number(f.targetValue)) || f.targetValue === "")) return setErr("Set a numeric target.");
+            start(async () => {
+              await updateKeyResult(kr.id, kr.metric === "tasks" ? { title: f.title, ownerId: f.ownerId }
+                : { title: f.title, ownerId: f.ownerId, startValue: Number(f.startValue) || 0, targetValue: Number(f.targetValue), unit: f.unit || null });
+              setOpen(false);
+            });
+          }}>{pending ? "Saving…" : "Save changes"}</button>
+        </div>
+      </Modal>
+    </>
+  );
+}
+
+export function RestoreObjective({ id }: { id: string }) {
+  const [pending, start] = useTransition();
+  return <button className="btn btn-line h-7 text-[13px]" disabled={pending} onClick={() => start(() => updateObjective(id, { archived: false }))}>Restore</button>;
 }

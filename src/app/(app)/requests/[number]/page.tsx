@@ -9,6 +9,7 @@ import { getComments, getKrOptions, getTeam } from "@/lib/queries";
 import { prettyDate, todayIn } from "@/lib/time";
 import { Thread } from "@/components/thread";
 import { RequestActions } from "@/components/request-actions";
+import { RequestEdit } from "@/components/request-edit";
 import { Avatar } from "@/components/ui";
 import { PRIORITY, STATUS_LABEL, STATUS_STYLE } from "@/lib/labels";
 
@@ -31,10 +32,13 @@ export default async function RequestPage({ params }: { params: Promise<{ number
       <Link href="/requests" className="mb-4 inline-flex items-center gap-1 text-ink-3 hover:text-ink"><ChevronLeft size={16} /> Requests</Link>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[1fr_280px]">
         <div className="min-w-0">
-          <p className="mb-2 flex items-center gap-2 text-ink-3">
+          <div className="mb-2 flex flex-wrap items-center gap-2 text-ink-3">
             RQ-{r.number}, {r.type === "ticket" ? "ticket" : "update request"}
             <span className={clsx("rounded px-2 text-xs font-medium leading-6", STATUS_STYLE[r.status])}>{STATUS_LABEL[r.status]}</span>
-          </p>
+            {(r.fromId === me.id || me.role === "admin") && (
+              <span className="ml-auto"><RequestEdit r={{ id: r.id, type: r.type, title: r.title, body: r.body, toId: r.toId, priority: r.priority, dueDate: r.dueDate }} team={team.filter((u) => u.active)} /></span>
+            )}
+          </div>
           <h1 className="text-[26px] font-semibold leading-tight">{r.title}</h1>
           <div className="mt-4 flex gap-3 rounded-lg border border-line bg-surface p-4">
             <Avatar user={from} size={28} />
@@ -45,7 +49,7 @@ export default async function RequestPage({ params }: { params: Promise<{ number
           </div>
           <div className="mt-8">
             <Thread parentType="request" parentId={r.id} me={me} team={team.filter((u) => u.id !== me.id && u.active)} placeholder={me.id === r.toId ? "Write your update" : "Add a follow-up"}
-              items={comments.map((c) => ({ id: c.id, body: c.body, createdAt: c.createdAt.toISOString(), author: byId.get(c.authorId) }))} />
+              items={comments.map((c) => ({ id: c.id, body: c.body, createdAt: c.createdAt.toISOString(), author: byId.get(c.authorId), mine: c.authorId === me.id, canDelete: c.authorId === me.id || me.role === "admin" }))} />
           </div>
         </div>
         <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
