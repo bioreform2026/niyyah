@@ -1,0 +1,145 @@
+import {
+  pgTable, uuid, text, boolean, timestamp, integer, doublePrecision, serial, uniqueIndex, index, pgEnum,
+} from "drizzle-orm/pg-core";
+
+export const roleEnum = pgEnum("role", ["admin", "member"]);
+export const prayerEnum = pgEnum("prayer", ["fajr", "dhuhr", "asr", "maghrib", "isha"]);
+export const salahStatusEnum = pgEnum("salah_status", ["jamaah", "ontime", "late", "qadha"]);
+export const taskStatusEnum = pgEnum("task_status", ["todo", "doing", "done"]);
+export const priorityEnum = pgEnum("priority", ["low", "normal", "high", "urgent"]);
+export const requestTypeEnum = pgEnum("request_type", ["ticket", "update"]);
+export const requestStatusEnum = pgEnum("request_status", ["open", "answered", "closed"]);
+export const metricEnum = pgEnum("metric", ["number", "percent", "currency", "tasks"]);
+
+export const users = pgTable("users", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  email: text("email").notNull(),
+  passwordHash: text("password_hash").notNull(),
+  title: text("title"),
+  role: roleEnum("role").notNull().default("member"),
+  /** Shows salah tracking, prayer-anchored day and Muhasabah. Set per person by an admin. */
+  faithMode: boolean("faith_mode").notNull().default(false),
+  color: text("color").notNull().default("#1C4A32"),
+  city: text("city").notNull().default("Hyderabad"),
+  lat: doublePrecision("lat").notNull().default(17.385),
+  lng: doublePrecision("lng").notNull().default(78.4867),
+  timezone: text("timezone").notNull().default("Asia/Kolkata"),
+  madhab: text("madhab").notNull().default("hanafi"), // hanafi | shafi (affects Asr time)
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("users_email_idx").on(t.email)]);
+
+export const salahLogs = pgTable("salah_logs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  date: text("date").notNull(), // YYYY-MM-DD in user's timezone
+  prayer: prayerEnum("prayer").notNull(),
+  status: salahStatusEnum("status").notNull(),
+  loggedAt: timestamp("logged_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("salah_unique").on(t.userId, t.date, t.prayer)]);
+
+export const dayLogs = pgTable("day_logs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  date: text("date").notNull(),
+  wentWell: text("went_well"),
+  improve: text("improve"),
+  gratitude: text("gratitude"),
+  closedAt: timestamp("closed_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("day_unique").on(t.userId, t.date)]);
+
+export const objectives = pgTable("objectives", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  title: text("title").notNull(),
+  description: text("description"),
+  quarter: text("quarter").notNull(), // e.g. 2026-Q4
+  ownerId: uuid("owner_id").notNull().references(() => users.id),
+  archived: boolean("archived").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const keyResults = pgTable("key_results", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  objectiveId: uuid("objective_id").notNull().references(() => objectives.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  ownerId: uuid("owner_id").notNull().references(() => users.id),
+  metric: metricEnum("metric").notNull().default("number"),
+  startValue: doublePrecision("start_value").notNull().default(0),
+  targetValue: doublePrecision("target_value").notNull().default(100),
+  currentValue: doublePrecision("current_value").notNull().default(0),
+  unit: text("unit"),
+  confidence: integer("confidence").notNull().default(7), // 1..10
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("kr_obj_idx").on(t.objectiveId)]);
+
+export const krCheckins = pgTable("kr_checkins", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  keyResultId: uuid("key_result_id").notNull().references(() => keyResults.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id),
+  value: doublePrecision("value").notNull(),
+  confidence: integer("confidence").notNull(),
+  note: text("note"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const tasks = pgTable("tasks", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  number: serial("number").notNull(),
+  title: text("title").notNull(),
+  description: text("description"),
+  status: taskStatusEnum("status").notNull().default("todo"),
+  priority: priorityEnum("priority").notNull().default("normal"),
+  assigneeId: uuid("assignee_id").references(() => users.id),
+  creatorId: uuid("creator_id").notNull().references(() => users.id),
+  keyResultId: uuid("key_result_id").references(() => keyResults.id, { onDelete: "set null" }),
+  dueDate: text("due_date"), // YYYY-MM-DD
+  block: prayerEnum("block"), // which part of the day
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("tasks_assignee_idx").on(t.assigneeId), index("tasks_kr_idx").on(t.keyResultId), uniqueIndex("tasks_number_idx").on(t.number)]);
+
+export const requests = pgTable("requests", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  number: serial("number").notNull(),
+  type: requestTypeEnum("type").notNull(),
+  title: text("title").notNull(),
+  body: text("body"),
+  fromId: uuid("from_id").notNull().references(() => users.id),
+  toId: uuid("to_id").notNull().references(() => users.id),
+  taskId: uuid("task_id").references(() => tasks.id, { onDelete: "set null" }),
+  keyResultId: uuid("key_result_id").references(() => keyResults.id, { onDelete: "set null" }),
+  priority: priorityEnum("priority").notNull().default("normal"),
+  status: requestStatusEnum("status").notNull().default("open"),
+  dueDate: text("due_date"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("req_to_idx").on(t.toId), uniqueIndex("req_number_idx").on(t.number)]);
+
+export const comments = pgTable("comments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  parentType: text("parent_type").notNull(), // task | request
+  parentId: uuid("parent_id").notNull(),
+  authorId: uuid("author_id").notNull().references(() => users.id),
+  body: text("body").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("comments_parent_idx").on(t.parentType, t.parentId)]);
+
+export const notifications = pgTable("notifications", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  actorId: uuid("actor_id").references(() => users.id),
+  text: text("text").notNull(),
+  href: text("href").notNull(),
+  readAt: timestamp("read_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("notif_user_idx").on(t.userId)]);
+
+export type User = typeof users.$inferSelect;
+export type Task = typeof tasks.$inferSelect;
+export type Request = typeof requests.$inferSelect;
+export type Objective = typeof objectives.$inferSelect;
+export type KeyResult = typeof keyResults.$inferSelect;
+export type Prayer = (typeof prayerEnum.enumValues)[number];
+export type SalahStatus = (typeof salahStatusEnum.enumValues)[number];

@@ -1,0 +1,197 @@
+import Link from "next/link";
+import { and, eq } from "drizzle-orm";
+import clsx from "clsx";
+import { Plus, MessageSquareMore, LifeBuoy, CornerDownRight } from "lucide-react";
+import { db, schema } from "@/db";
+import { requireUser } from "@/lib/auth";
+import { dayStreak, getKrOptions, getTeam, getToday, salahStreak, taskTallies } from "@/lib/queries";
+import { addDays, currentBlockId, dayBlocks, fmtTime, prettyDate, quarterOf, salahTimes, weekday } from "@/lib/time";
+import { krProgress, quarterElapsed, health } from "@/lib/okr";
+import { DayArc } from "@/components/day-arc";
+import { SalahTracker } from "@/components/salah";
+import { TaskRow, type RowTask } from "@/components/task-row";
+import { CloseDay } from "@/components/muhasabah";
+import { Avatar, ComposeButton, ProgressBar } from "@/components/ui";
+import type { Prayer, SalahStatus, Task } from "@/db/schema";
+
+export const metadata = { title: "Today" };
+
+export default async function TodayPage() {
+  const me = await requireUser();
+  const [d, team, krOpts] = await Promise.all([getToday(me), getTeam(), getKrOptions()]);
+  const { today } = d;
+  const blocks = dayBlocks(me, today);
+  const now = new Date();
+  const cur = currentBlockId(blocks, now);
+  const curIdx = blocks.findIndex((b) => b.id === cur);
+  const nextBlock = blocks[curIdx + 1];
+  const byId = new Map(team.map((u) => [u.id, u]));
+  const krName = new Map(krOpts.map((k) => [k.id, k.title]));
+
+  const toRow = (t: Task): RowTask => ({
+    id: t.id, number: t.number, title: t.title, status: t.status, priority: t.priority,
+    kr: t.keyResultId ? krName.get(t.keyResultId) : null,
+    dueLabel: t.dueDate && t.dueDate < today ? prettyDate(t.dueDate, today) : null,
+    overdue: !!t.dueDate && t.dueDate < today,
+    assignee: byId.get(t.creatorId), showAssignee: t.creatorId !== me.id,
+  });
+  const open = d.myTasks.filter((t) => t.status !== "done");
+  const doneToday = d.myTasks.filter((t) => t.status === "done");
+  const anytime = open.filter((t) => !t.block);
+  const inBlock = (b: Prayer) => open.filter((t) => t.block === b);
+
+  // salah
+  const todayLogs: Partial<Record<Prayer, SalahStatus>> = {};
+  for (const l of d.salah) if (l.date === today) todayLogs[l.prayer as Prayer] = l.status as SalahStatus;
+  const times = me.faithMode ? salahTimes(me, today) : null;
+  const week = Array.from({ length: 7 }, (_, i) => {
+    const date = addDays(today, i - 6);
+    return { date, label: "SMTWTFS"[weekday(date)], count: d.salah.filter((l) => l.date === date).length, isToday: date === today };
+  });
+
+  // OKRs I own this quarter
+  const quarter = quarterOf(today);
+  const myKrs = await db.select({ kr: schema.keyResults, obj: schema.objectives.title }).from(schema.keyResults)
+    .innerJoin(schema.objectives, eq(schema.keyResults.objectiveId, schema.objectives.id))
+    .where(and(eq(schema.keyResults.ownerId, me.id), eq(schema.objectives.quarter, quarter), eq(schema.objectives.archived, false)));
+  const tallies = await taskTallies(myKrs.map((k) => k.kr.id));
+  const expected = quarterElapsed(quarter);
+
+  const hijri = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura", { day: "numeric", month: "long", year: "numeric", timeZone: me.timezone }).format(now).replace(/ AH$/, "");
+  const greg = new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: me.timezone }).format(now);
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: me.timezone }).format(now));
+  const first = me.name.split(" ")[0];
+  const greeting = me.faithMode ? `Assalamu alaikum, ${first}` : `${hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"}, ${first}`;
+  const isFriday = weekday(today) === 5;
+
+  const arcBlocks = blocks.map((b) => ({ id: b.id, label: b.label, arabic: b.arabic, start: b.start.toISOString(), end: b.end.toISOString(), time: fmtTime(b.start, me.timezone) }));
+
+  return (
+    <div className="mx-auto max-w-[1180px] px-5 py-7 md:px-8">
+      <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-ink-3">{greg}{me.faithMode && <span className="ml-2 text-ink-3/80">{hijri}</span>}</p>
+          <h1 className="text-[28px] font-semibold leading-tight">{greeting}</h1>
+          <p className="mt-0.5 text-ink-2">
+            {me.faithMode
+              ? <>You're between {blocks[curIdx].label} and {nextBlock ? `${nextBlock.label} at ${fmtTime(nextBlock.start, me.timezone)}` : "Fajr"}.{isFriday && " Jumu'ah Mubarak."}</>
+              : <>It's {blocks[curIdx].label.toLowerCase()}. {open.length ? `${open.length} thing${open.length === 1 ? "" : "s"} on your plate.` : "Your plate is clear."}</>}
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <ComposeButton kind="request" defaults={{ reqType: "update" }} className="btn btn-line"><MessageSquareMore size={15} /> Ask for update</ComposeButton>
+          <ComposeButton kind="task" defaults={{ block: cur, dueDate: today }} className="btn btn-primary"><Plus size={15} /> Add task</ComposeButton>
+        </div>
+      </header>
+
+      <DayArc blocks={arcBlocks} faith={me.faithMode} sunrise={times?.sunrise.toISOString()} />
+
+      <div className="mt-7 grid grid-cols-[minmax(0,1fr)] gap-7 lg:grid-cols-[1fr_340px]">
+        <section aria-label="Your day" className="min-w-0 space-y-6">
+          {anytime.length > 0 && (
+            <Group title="Anytime today" note={`${anytime.length} open`}>
+              {anytime.map((t) => <TaskRow key={t.id} t={toRow(t)} />)}
+            </Group>
+          )}
+          {blocks.map((b, i) => {
+            const items = inBlock(b.id);
+            const past = i < curIdx;
+            if (past && !items.length) return null;
+            return (
+              <Group key={b.id} current={b.id === cur} past={past}
+                title={me.faithMode ? `After ${b.label}` : b.label}
+                arabic={me.faithMode ? b.arabic : undefined}
+                note={`${fmtTime(b.start, me.timezone)} to ${fmtTime(b.end, me.timezone)}`}
+                add={<ComposeButton kind="task" defaults={{ block: b.id, dueDate: today }} label={`Add to ${b.label}`}><Plus size={14} /> Add</ComposeButton>}>
+                {items.length ? items.map((t) => <TaskRow key={t.id} t={toRow(t)} />)
+                  : <p className="px-2 py-2 text-ink-3">{b.id === cur ? "Nothing planned for this part of the day. Add the one thing that matters most." : "Nothing planned yet."}</p>}
+              </Group>
+            );
+          })}
+          {doneToday.length > 0 && (
+            <details className="group">
+              <summary className="cursor-pointer list-none px-2 text-ink-3 hover:text-ink-2"><span className="group-open:hidden">Show</span><span className="hidden group-open:inline">Hide</span> {doneToday.length} done today</summary>
+              <div className="mt-2">{doneToday.map((t) => <TaskRow key={t.id} t={toRow(t)} />)}</div>
+            </details>
+          )}
+        </section>
+
+        <aside className="space-y-4">
+          {me.faithMode && times && (
+            <SalahTracker date={today} logs={todayLogs} streak={salahStreak(d.salah, today)} week={week}
+              prayers={blocks.map((b) => ({ id: b.id, label: b.label === "Jumu'ah" ? "Jumu'ah" : b.label, time: fmtTime(b.start, me.timezone), started: now >= b.start }))} />
+          )}
+
+          <Card title="Waiting on you" count={d.waitingOnMe.length} href="/requests">
+            {d.waitingOnMe.length ? d.waitingOnMe.map((r) => (
+              <Link key={r.id} href={`/requests/${r.number}`} className="flex items-start gap-2.5 rounded-md px-2 py-2 hover:bg-line-2">
+                <Avatar user={byId.get(r.fromId)} size={22} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium">{r.title}</p>
+                  <p className="text-xs text-ink-3">{byId.get(r.fromId)?.name.split(" ")[0]} {r.type === "update" ? "wants an update" : "raised a ticket"}{r.dueDate && `, by ${prettyDate(r.dueDate, today).toLowerCase()}`}</p>
+                </div>
+                {r.type === "ticket" ? <LifeBuoy size={14} className="mt-1 text-ink-3" /> : <MessageSquareMore size={14} className="mt-1 text-ink-3" />}
+              </Link>
+            )) : <p className="px-2 py-1 text-ink-3">No one is waiting on you.</p>}
+            {d.answeredForMe.length > 0 && (
+              <div className="mt-2 border-t border-line-2 pt-2">
+                {d.answeredForMe.map((r) => (
+                  <Link key={r.id} href={`/requests/${r.number}`} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-ink-2 hover:bg-line-2">
+                    <CornerDownRight size={14} className="text-forest" /><span className="truncate"><b className="font-medium text-ink">{byId.get(r.toId)?.name.split(" ")[0]}</b> replied: {r.title}</span>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </Card>
+
+          <Card title={`Your key results, ${quarter.replace("-", " ")}`} href="/okrs">
+            {myKrs.length ? myKrs.map(({ kr, obj }) => {
+              const p = krProgress(kr, tallies.get(kr.id));
+              const h = health(p, expected, kr.confidence);
+              return (
+                <Link key={kr.id} href={`/okrs#kr-${kr.id}`} className="block rounded-md px-2 py-2 hover:bg-line-2">
+                  <div className="mb-1.5 flex items-baseline justify-between gap-2">
+                    <p className="truncate">{kr.title}</p>
+                    <span className={clsx("flex-none text-xs font-medium", h === "risk" ? "text-urgent" : h === "watch" ? "text-high" : "text-forest")}>{Math.round(p * 100)}%</span>
+                  </div>
+                  <ProgressBar value={p} expected={expected} tone={h === "risk" ? "urgent" : h === "watch" ? "high" : "forest"} />
+                  <p className="mt-1 truncate text-xs text-ink-3">{obj}</p>
+                </Link>
+              );
+            }) : <p className="px-2 py-1 text-ink-3">You don't own a key result this quarter. <Link href="/okrs" className="text-forest underline-offset-2 hover:underline">Open OKRs</Link></p>}
+          </Card>
+
+          <CloseDay faith={me.faithMode} closed={d.closed} streak={dayStreak(d.closedDays, today)}
+            stats={{ done: doneToday.length, open: open.length, salah: me.faithMode ? Object.keys(todayLogs).length : null }} />
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function Group({ title, arabic, note, current, past, add, children }: { title: string; arabic?: string; note?: string; current?: boolean; past?: boolean; add?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className={clsx("relative", past && "opacity-70")}>
+      <div className="mb-1 flex items-center gap-2 border-b border-line-2 px-2 pb-1.5">
+        {current && <span className="h-2 w-2 rounded-full bg-dawn shadow-[0_0_0_3px_#F6ECD8]" aria-label="Now" />}
+        <h2 className={clsx("text-[15px] font-semibold", current && "text-ink")}>{title}</h2>
+        {arabic && <span className="font-arabic text-base text-ink-3" lang="ar">{arabic}</span>}
+        {note && <span className="text-xs text-ink-3">{note}</span>}
+        <span className="ml-auto">{add}</span>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function Card({ title, count, href, children }: { title: string; count?: number; href?: string; children: React.ReactNode }) {
+  return (
+    <section className="rounded-lg border border-line bg-surface p-2">
+      <div className="flex items-center justify-between px-2 pb-1 pt-1.5">
+        <h2 className="text-[15px] font-semibold">{title}{count ? <span className="ml-1.5 text-ink-3">{count}</span> : null}</h2>
+        {href && <Link href={href} className="text-xs text-ink-3 hover:text-forest">View all</Link>}
+      </div>
+      {children}
+    </section>
+  );
+}

@@ -1,0 +1,89 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import clsx from "clsx";
+import { Check, MessageSquareMore, Trash2 } from "lucide-react";
+import { deleteTask, updateTask } from "@/lib/actions";
+import type { Member, KrOption } from "@/lib/queries";
+import type { Prayer } from "@/db/schema";
+import { compose } from "./ui";
+
+type T = { id: string; number: number; title: string; description: string | null; status: "todo" | "doing" | "done"; priority: string; assigneeId: string | null; dueDate: string | null; block: Prayer | null; keyResultId: string | null };
+
+export function TaskHeader({ t, canDelete }: { t: T; canDelete: boolean }) {
+  const [title, setTitle] = useState(t.title);
+  const [desc, setDesc] = useState(t.description ?? "");
+  const [, start] = useTransition();
+  const save = (patch: Partial<T>) => start(() => updateTask(t.id, patch as never));
+  return (
+    <div>
+      <div className="mb-3 flex items-center gap-2">
+        <span className="text-ink-3">BR-{t.number}</span>
+        <div className="ml-auto flex gap-1">
+          {canDelete && <button className="btn btn-quiet h-7 px-2 text-[13px]" onClick={() => confirm("Delete this task? This can't be undone.") && start(() => deleteTask(t.id))}><Trash2 size={14} /> Delete</button>}
+        </div>
+      </div>
+      <textarea value={title} rows={1} onChange={(e) => setTitle(e.target.value)} onBlur={() => title.trim() && title !== t.title && save({ title: title.trim() })}
+        onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), (e.target as HTMLTextAreaElement).blur())}
+        className="w-full resize-none bg-transparent font-display text-[26px] font-semibold leading-tight outline-none [field-sizing:content]" aria-label="Title" />
+      <textarea value={desc} onChange={(e) => setDesc(e.target.value)} onBlur={() => desc !== (t.description ?? "") && save({ description: desc })}
+        placeholder="Add a description: context, links, what done looks like" rows={4}
+        className="mt-2 w-full resize-none rounded-md bg-transparent p-2 -mx-2 text-ink outline-none hover:bg-line-2/60 focus:bg-surface focus:shadow-[0_0_0_1px_var(--color-line)] [field-sizing:content] min-h-24" aria-label="Description" />
+    </div>
+  );
+}
+
+export function TaskProps({ t, team, krs, faith, meId }: { t: T; team: Member[]; krs: KrOption[]; faith: boolean; meId: string }) {
+  const [, start] = useTransition();
+  const save = (patch: Partial<T>) => start(() => updateTask(t.id, patch as never));
+  const blocks = faith
+    ? [["fajr", "After Fajr"], ["dhuhr", "After Dhuhr"], ["asr", "After Asr"], ["maghrib", "After Maghrib"], ["isha", "After Isha"]]
+    : [["fajr", "Morning"], ["dhuhr", "Midday"], ["asr", "Afternoon"], ["maghrib", "Evening"], ["isha", "Night"]];
+  const assignee = team.find((u) => u.id === t.assigneeId);
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-3 gap-1 rounded-md border border-line bg-surface p-1" role="radiogroup" aria-label="Status">
+        {([["todo", "To do"], ["doing", "In progress"], ["done", "Done"]] as const).map(([s, l]) => (
+          <button key={s} role="radio" aria-checked={t.status === s} onClick={() => save({ status: s })}
+            className={clsx("flex items-center justify-center gap-1 rounded px-2 py-1.5 text-[13px]", t.status === s ? (s === "done" ? "bg-forest text-white" : s === "doing" ? "bg-[#E3ECF5] text-sky" : "bg-line-2 font-medium") : "text-ink-2 hover:bg-line-2")}>
+            {s === "done" && t.status === "done" && <Check size={13} />}{l}
+          </button>
+        ))}
+      </div>
+      <Prop label="Assignee">
+        <select className="field h-9 py-0" value={t.assigneeId ?? ""} onChange={(e) => save({ assigneeId: e.target.value })}>
+          {team.map((u) => <option key={u.id} value={u.id}>{u.id === meId ? `${u.name} (me)` : u.name}</option>)}
+        </select>
+      </Prop>
+      <Prop label="Due">
+        <input type="date" className="field h-9 py-0" value={t.dueDate ?? ""} onChange={(e) => save({ dueDate: e.target.value || null })} />
+      </Prop>
+      <Prop label="Part of day">
+        <select className="field h-9 py-0" value={t.block ?? ""} onChange={(e) => save({ block: (e.target.value || null) as Prayer | null })}>
+          <option value="">Anytime</option>
+          {blocks.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </select>
+      </Prop>
+      <Prop label="Priority">
+        <select className="field h-9 py-0" value={t.priority} onChange={(e) => save({ priority: e.target.value })}>
+          <option value="low">Low</option><option value="normal">Normal</option><option value="high">High</option><option value="urgent">Urgent</option>
+        </select>
+      </Prop>
+      <Prop label="Key result">
+        <select className="field h-9 py-0" value={t.keyResultId ?? ""} onChange={(e) => save({ keyResultId: e.target.value || null })}>
+          <option value="">None, one-time task</option>
+          {krs.map((k) => <option key={k.id} value={k.id}>{k.quarter} · {k.title}</option>)}
+        </select>
+      </Prop>
+      {assignee && assignee.id !== meId && (
+        <button className="btn btn-line w-full justify-center" onClick={() => compose({ kind: "request", defaults: { reqType: "update", toId: assignee.id, taskId: t.id, keyResultId: t.keyResultId ?? "", title: `Update on BR-${t.number}: ${t.title}` } })}>
+          <MessageSquareMore size={15} /> Ask {assignee.name.split(" ")[0]} for an update
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Prop({ label, children }: { label: string; children: React.ReactNode }) {
+  return <label className="block"><span className="mb-1 block text-xs text-ink-3">{label}</span>{children}</label>;
+}

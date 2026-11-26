@@ -1,0 +1,140 @@
+import Link from "next/link";
+import { Suspense } from "react";
+import clsx from "clsx";
+import { Plus } from "lucide-react";
+import { requireUser } from "@/lib/auth";
+import { getOkrs, getQuarters, getTeam } from "@/lib/queries";
+import { fmtMetric, health, krProgress, quarterElapsed } from "@/lib/okr";
+import { prettyDate, todayIn } from "@/lib/time";
+import { Avatar, ComposeButton, Empty, ProgressBar } from "@/components/ui";
+import { TaskRow } from "@/components/task-row";
+import { AddKeyResult, CheckIn, DeleteKr, DeleteObjective, NewObjective } from "@/components/okr-client";
+
+export const metadata = { title: "OKRs" };
+
+const HEALTH = {
+  done: { label: "Achieved", cls: "text-forest" },
+  track: { label: "On track", cls: "text-forest" },
+  watch: { label: "Needs attention", cls: "text-high" },
+  risk: { label: "At risk", cls: "text-urgent" },
+};
+
+export default async function OkrsPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+  const sp = await searchParams;
+  const me = await requireUser();
+  const { current, all } = await getQuarters(me);
+  const quarter = sp.q && /^\d{4}-Q[1-4]$/.test(sp.q) ? sp.q : current;
+  const [{ objs, krs, tallies, linked }, team] = await Promise.all([getOkrs(quarter), getTeam()]);
+  const byId = new Map(team.map((u) => [u.id, u]));
+  const expected = quarterElapsed(quarter);
+  const today = todayIn(me.timezone);
+  const week = Math.min(13, Math.max(1, Math.ceil(expected * 13)));
+
+  const krStats = krs.map((k) => {
+    const p = krProgress(k, tallies.get(k.id));
+    return { k, p, h: health(p, expected, k.confidence) };
+  });
+  const overall = krStats.length ? krStats.reduce((a, b) => a + b.p, 0) / krStats.length : 0;
+  const counts = { track: krStats.filter((s) => s.h === "track" || s.h === "done").length, watch: krStats.filter((s) => s.h === "watch").length, risk: krStats.filter((s) => s.h === "risk").length };
+
+  return (
+    <div className="mx-auto max-w-[1080px] px-5 py-7 md:px-8">
+      <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-[26px] font-semibold">Objectives and key results</h1>
+          <div className="mt-2 flex flex-wrap gap-1">
+            {all.map((q) => (
+              <Link key={q} href={`/okrs?q=${q}`} className={clsx("rounded-full border px-2.5 py-0.5 text-[13px]", q === quarter ? "border-forest bg-forest text-white" : "border-line bg-surface text-ink-2 hover:border-[#C6D0C9]")}>{q.replace("-", " ")}</Link>
+            ))}
+          </div>
+        </div>
+        <Suspense><NewObjective quarter={quarter} team={team} meId={me.id} /></Suspense>
+      </header>
+
+      {krStats.length > 0 && (
+        <section className="mb-8 grid gap-4 rounded-lg border border-line bg-surface p-5 sm:grid-cols-[1.4fr_1fr]" aria-label="Quarter summary">
+          <div>
+            <p className="text-ink-2">{quarter.replace("-", " ")} is {Math.round(overall * 100)}% done, {expected >= 1 ? "and the quarter is over." : `week ${week} of 13.`}</p>
+            <div className="mt-3"><ProgressBar value={overall} expected={Math.min(1, expected)} /></div>
+            <p className="mt-2 text-xs text-ink-3">The tick shows where we should be by today.</p>
+          </div>
+          <div className="flex items-center gap-6 sm:justify-end">
+            <Stat n={counts.track} label="on track" cls="text-forest" />
+            <Stat n={counts.watch} label="need attention" cls="text-high" />
+            <Stat n={counts.risk} label="at risk" cls="text-urgent" />
+          </div>
+        </section>
+      )}
+
+      {!objs.length ? (
+        <Empty title={`No objectives for ${quarter.replace("-", " ")} yet.`}>Start with the two or three outcomes that would make this quarter a win.</Empty>
+      ) : (
+        <div className="space-y-10">
+          {objs.map((o, oi) => {
+            const mine = krStats.filter((s) => s.k.objectiveId === o.id);
+            const op = mine.length ? mine.reduce((a, b) => a + b.p, 0) / mine.length : 0;
+            return (
+              <section key={o.id} aria-labelledby={`o-${o.id}`}>
+                <div className="mb-3 flex flex-wrap items-start gap-3">
+                  <span className="mt-1.5 rounded bg-line-2 px-1.5 text-xs font-medium leading-5 text-ink-2">Objective {oi + 1}</span>
+                  <div className="min-w-0 flex-1">
+                    <h2 id={`o-${o.id}`} className="text-[20px] font-semibold leading-snug">{o.title}</h2>
+                    {o.description && <p className="mt-0.5 text-ink-2">{o.description}</p>}
+                    <p className="mt-1 flex items-center gap-1.5 text-xs text-ink-3"><Avatar user={byId.get(o.ownerId)} size={16} /> {byId.get(o.ownerId)?.name}, {Math.round(op * 100)}% overall</p>
+                  </div>
+                  {me.role === "admin" && <DeleteObjective id={o.id} />}
+                </div>
+                <div className="overflow-hidden rounded-lg border border-line bg-surface">
+                  {mine.map(({ k, p, h }, ki) => {
+                    const tasks = linked.filter((t) => t.keyResultId === k.id);
+                    const tally = tallies.get(k.id);
+                    return (
+                      <div key={k.id} id={`kr-${k.id}`} className="group scroll-mt-20 border-b border-line-2 last:border-0">
+                        <div className="grid gap-3 px-4 py-3.5 md:grid-cols-[1fr_220px_auto] md:items-center">
+                          <div className="flex min-w-0 items-start gap-3">
+                            <span className="mt-0.5 w-8 flex-none text-xs text-ink-3">KR{ki + 1}</span>
+                            <div className="min-w-0">
+                              <p className="font-medium">{k.title}</p>
+                              <p className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-3">
+                                <Avatar user={byId.get(k.ownerId)} size={16} />
+                                {k.metric === "tasks"
+                                  ? `${tally?.done ?? 0} of ${tally?.total ?? 0} linked tasks done`
+                                  : `${fmtMetric(k, k.currentValue)} of ${fmtMetric(k, k.targetValue)}, confidence ${k.confidence}/10`}
+                              </p>
+                            </div>
+                          </div>
+                          <div>
+                            <div className="mb-1 flex justify-between text-xs"><span className={HEALTH[h].cls}>{HEALTH[h].label}</span><span className="font-medium">{Math.round(p * 100)}%</span></div>
+                            <ProgressBar value={p} expected={Math.min(1, expected)} tone={h === "risk" ? "urgent" : h === "watch" ? "high" : "forest"} />
+                          </div>
+                          <div className="flex items-center gap-1 md:w-[190px] md:justify-end">
+                            <CheckIn kr={k} />
+                            <ComposeButton kind="task" defaults={{ keyResultId: k.id, assigneeId: k.ownerId }} label="Add task to this key result" className="btn btn-quiet h-7 px-2 text-[13px]"><Plus size={14} /> Task</ComposeButton>
+                            <DeleteKr id={k.id} />
+                          </div>
+                        </div>
+                        {tasks.length > 0 && (
+                          <details className="border-t border-line-2 bg-paper/60 px-4 py-1.5">
+                            <summary className="cursor-pointer py-1 pl-11 text-xs text-ink-3 hover:text-ink-2">{tasks.length} linked task{tasks.length === 1 ? "" : "s"}, {tasks.filter((t) => t.status === "done").length} done</summary>
+                            <div className="pb-1 pl-9">
+                              {tasks.map((t) => <TaskRow key={t.id} t={{ id: t.id, number: t.number, title: t.title, status: t.status, priority: t.priority, assignee: t.assigneeId ? byId.get(t.assigneeId) : null, showAssignee: true, dueLabel: t.dueDate ? prettyDate(t.dueDate, today) : null, overdue: !!t.dueDate && t.dueDate < today }} />)}
+                            </div>
+                          </details>
+                        )}
+                      </div>
+                    );
+                  })}
+                  <div className="px-3 py-2"><AddKeyResult objectiveId={o.id} team={team} meId={me.id} /></div>
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Stat({ n, label, cls }: { n: number; label: string; cls: string }) {
+  return <div><p className={clsx("font-display text-[26px] font-semibold leading-none", cls)}>{n}</p><p className="mt-1 text-xs text-ink-3">{label}</p></div>;
+}
