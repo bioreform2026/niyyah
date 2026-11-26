@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { COOKIE, readSession } from "@/lib/session";
 
-const PUBLIC = ["/login", "/setup"];
+const PUBLIC = ["/login", "/setup", "/api/cron"];
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
@@ -11,4 +11,4 @@ export async function middleware(req: NextRequest) {
   return NextResponse.next();
 }
 
-export const config = { matcher: ["/((?!_next|favicon|icon|.*\\.(?:png|svg|ico|woff2?)).*)"] };
+export const config = { matcher: ["/((?!_next|favicon|icon|manifest\\.webmanifest|sw\\.js|.*\\.(?:png|svg|ico|woff2?)).*)"] };

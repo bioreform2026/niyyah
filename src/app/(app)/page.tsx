@@ -12,6 +12,7 @@ import { SalahTracker } from "@/components/salah";
 import { TaskRow, type RowTask } from "@/components/task-row";
 import { CloseDay } from "@/components/muhasabah";
 import { Rollover } from "@/components/rollover";
+import { PushNudge } from "@/components/push-toggle";
 import { Avatar, ComposeButton, ProgressBar } from "@/components/ui";
 import type { Prayer, SalahStatus, Task } from "@/db/schema";
 
@@ -95,6 +96,7 @@ export default async function TodayPage() {
 
       <div className="mt-7 grid grid-cols-[minmax(0,1fr)] gap-7 lg:grid-cols-[1fr_340px]">
         <section aria-label="Your day" className="min-w-0 space-y-6">
+          <PushNudge />
           {overdue > 0 && <Rollover count={overdue} />}
           {anytime.length > 0 && (
             <Group title="Anytime today" note={`${anytime.length} open`}>

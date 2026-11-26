@@ -11,6 +11,7 @@ import { currentUser, endSession, requireUser, startSession } from "./auth";
 import { todayIn } from "./time";
 import { CITIES } from "./cities";
 import { describeRepeat, materializeRoutines } from "./routines";
+import { pushTo } from "./push";
 
 const { users, tasks, routines, checklistItems, requests, comments, notifications, salahLogs, dayLogs, objectives, keyResults, krCheckins } = schema;
 
@@ -19,6 +20,7 @@ const refresh = () => revalidatePath("/", "layout");
 async function notify(userId: string | null | undefined, actorId: string, text: string, href: string) {
   if (!userId || userId === actorId) return;
   await db.insert(notifications).values({ userId, actorId, text, href });
+  await pushTo(userId, { title: "Niyyah", body: text, url: href, tag: href });
 }
 
 async function requireAdmin() {
@@ -407,6 +409,25 @@ export async function updateProfile(input: { city?: string; madhab?: "hanafi" | 
 }
 
 /* ---------------- notifications ---------------- */
+
+const subInput = z.object({ endpoint: z.string().url(), keys: z.object({ p256dh: z.string().min(10), auth: z.string().min(5) }) });
+
+export async function savePushSubscription(sub: unknown, userAgent?: string) {
+  const me = await requireUser();
+  const d = subInput.parse(sub);
+  await db.insert(schema.pushSubscriptions).values({ userId: me.id, endpoint: d.endpoint, p256dh: d.keys.p256dh, auth: d.keys.auth, userAgent: userAgent?.slice(0, 300) })
+    .onConflictDoUpdate({ target: schema.pushSubscriptions.endpoint, set: { userId: me.id, p256dh: d.keys.p256dh, auth: d.keys.auth } });
+}
+
+export async function removePushSubscription(endpoint: string) {
+  const me = await requireUser();
+  await db.delete(schema.pushSubscriptions).where(and(eq(schema.pushSubscriptions.endpoint, endpoint), eq(schema.pushSubscriptions.userId, me.id)));
+}
+
+export async function sendTestPush() {
+  const me = await requireUser();
+  await pushTo(me.id, { title: "Niyyah", body: "Notifications are on for this device.", url: "/", tag: "test" });
+}
 
 export async function markAllRead() {
   const me = await currentUser();

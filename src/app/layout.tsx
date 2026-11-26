@@ -7,6 +7,8 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: { default: "Niyyah", template: "%s · Niyyah" },
   description: "Intentions, outcomes and the day, for the BioReform team.",
+  appleWebApp: { capable: true, title: "Niyyah", statusBarStyle: "default" },
+  icons: { apple: "/apple-touch-icon.png" },
 };
 export const viewport: Viewport = { themeColor: "#1C4A32" };
 
