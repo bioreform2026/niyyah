@@ -30,7 +30,7 @@ Next.js 15 (App Router, server actions), Postgres via Drizzle ORM, JWT session c
 npm install
 cp .env.example .env.local     # point DATABASE_URL at any Postgres
 npm run db:migrate
-npm run db:seed                # optional demo data; password niyyah2026
+npm run db:seed                # optional demo data
 npm run dev
 ```
 
