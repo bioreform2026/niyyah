@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { and, asc, desc, eq, gte, inArray, isNull, or, sql, count } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { User } from "@/db/schema";
@@ -10,19 +11,21 @@ const { users, tasks, requests, notifications, salahLogs, dayLogs, objectives, k
 
 export type Member = Pick<User, "id" | "name" | "email" | "title" | "color" | "role" | "faithMode" | "city" | "active">;
 
-export async function getTeam(includeInactive = false): Promise<Member[]> {
-  const rows = await db.select({
+const teamRows = cache(async () => db.select({
     id: users.id, name: users.name, email: users.email, title: users.title, color: users.color, role: users.role, faithMode: users.faithMode, city: users.city, active: users.active,
-  }).from(users).orderBy(asc(users.createdAt));
+  }).from(users).orderBy(asc(users.createdAt)));
+
+export async function getTeam(includeInactive = false): Promise<Member[]> {
+  const rows = await teamRows();
   return includeInactive ? rows : rows.filter((u) => u.active);
 }
 
-export async function getKrOptions() {
+export const getKrOptions = cache(async () => {
   const rows = await db.select({ id: keyResults.id, title: keyResults.title, objective: objectives.title, quarter: objectives.quarter })
     .from(keyResults).innerJoin(objectives, eq(keyResults.objectiveId, objectives.id))
     .where(eq(objectives.archived, false)).orderBy(desc(objectives.quarter), asc(keyResults.createdAt));
   return rows;
-}
+});
 export type KrOption = Awaited<ReturnType<typeof getKrOptions>>[number];
 
 export async function unreadCount(userId: string) {
@@ -38,26 +41,23 @@ export async function openRequestCount(userId: string) {
 export async function getToday(me: User) {
   const today = todayIn(me.timezone);
   await materializeRoutines(me.id, today);
-  const myTasks = await db.select().from(tasks).where(and(
-    eq(tasks.assigneeId, me.id),
-    or(
-      and(sql`${tasks.status} <> 'done'`, sql`(${tasks.routineId} is null or ${tasks.dueDate} >= ${today})`, or(sql`${tasks.dueDate} <= ${today}`, eq(tasks.status, "doing"), and(isNull(tasks.dueDate), sql`${tasks.block} is not null`))),
-      gte(tasks.completedAt, sql`now() - interval '18 hours'`),
-    ),
-  )).orderBy(asc(tasks.createdAt));
-
-  const waitingOnMe = await db.select().from(requests).where(and(eq(requests.toId, me.id), eq(requests.status, "open"))).orderBy(desc(requests.createdAt)).limit(6);
-  const answeredForMe = await db.select().from(requests).where(and(eq(requests.fromId, me.id), eq(requests.status, "answered"))).orderBy(desc(requests.updatedAt)).limit(4);
-
-  let salah: { date: string; prayer: string; status: string }[] = [];
-  if (me.faithMode) {
-    salah = await db.select({ date: salahLogs.date, prayer: salahLogs.prayer, status: salahLogs.status }).from(salahLogs)
-      .where(and(eq(salahLogs.userId, me.id), gte(salahLogs.date, addDays(today, -60))));
-  }
-  const [closed] = await db.select().from(dayLogs).where(and(eq(dayLogs.userId, me.id), eq(dayLogs.date, today)));
-  const closedDays = await db.select({ date: dayLogs.date }).from(dayLogs).where(and(eq(dayLogs.userId, me.id), gte(dayLogs.date, addDays(today, -60))));
-
-  return { today, myTasks, waitingOnMe, answeredForMe, salah, closed: closed ?? null, closedDays: closedDays.map((d) => d.date) };
+  const [myTasks, waitingOnMe, answeredForMe, salah, closedRows, closedDays] = await Promise.all([
+    db.select().from(tasks).where(and(
+      eq(tasks.assigneeId, me.id),
+      or(
+        and(sql`${tasks.status} <> 'done'`, sql`(${tasks.routineId} is null or ${tasks.dueDate} >= ${today})`, or(sql`${tasks.dueDate} <= ${today}`, eq(tasks.status, "doing"), and(isNull(tasks.dueDate), sql`${tasks.block} is not null`))),
+        gte(tasks.completedAt, sql`now() - interval '18 hours'`),
+      ),
+    )).orderBy(asc(tasks.createdAt)),
+    db.select().from(requests).where(and(eq(requests.toId, me.id), eq(requests.status, "open"))).orderBy(desc(requests.createdAt)).limit(6),
+    db.select().from(requests).where(and(eq(requests.fromId, me.id), eq(requests.status, "answered"))).orderBy(desc(requests.updatedAt)).limit(4),
+    me.faithMode
+      ? db.select({ date: salahLogs.date, prayer: salahLogs.prayer, status: salahLogs.status }).from(salahLogs).where(and(eq(salahLogs.userId, me.id), gte(salahLogs.date, addDays(today, -60))))
+      : Promise.resolve([] as { date: string; prayer: string; status: string }[]),
+    db.select().from(dayLogs).where(and(eq(dayLogs.userId, me.id), eq(dayLogs.date, today))),
+    db.select({ date: dayLogs.date }).from(dayLogs).where(and(eq(dayLogs.userId, me.id), gte(dayLogs.date, addDays(today, -60)))),
+  ]);
+  return { today, myTasks, waitingOnMe, answeredForMe, salah, closed: closedRows[0] ?? null, closedDays: closedDays.map((d) => d.date) };
 }
 
 /** Consecutive days with all five prayers logged, counting back from today (or yesterday if today is still in progress). */
@@ -94,10 +94,17 @@ export async function taskTallies(krIds: string[]): Promise<Map<string, TaskTall
 }
 
 export async function getOkrs(quarter: string) {
-  const objs = await db.select().from(objectives).where(and(eq(objectives.quarter, quarter), eq(objectives.archived, false))).orderBy(asc(objectives.createdAt));
-  const krs = objs.length ? await db.select().from(keyResults).where(inArray(keyResults.objectiveId, objs.map((o) => o.id))).orderBy(asc(keyResults.createdAt)) : [];
-  const tallies = await taskTallies(krs.map((k) => k.id));
-  const linked = krs.length ? await db.select().from(tasks).where(inArray(tasks.keyResultId, krs.map((k) => k.id))).orderBy(asc(tasks.status), desc(tasks.createdAt)) : [];
+  const live = and(eq(objectives.quarter, quarter), eq(objectives.archived, false));
+  const [objs, krRows] = await Promise.all([
+    db.select().from(objectives).where(live).orderBy(asc(objectives.createdAt)),
+    db.select({ kr: keyResults }).from(keyResults).innerJoin(objectives, eq(keyResults.objectiveId, objectives.id)).where(live).orderBy(asc(keyResults.createdAt)),
+  ]);
+  const krs = krRows.map((r) => r.kr);
+  const ids = krs.map((k) => k.id);
+  const [tallies, linked] = await Promise.all([
+    taskTallies(ids),
+    ids.length ? db.select().from(tasks).where(inArray(tasks.keyResultId, ids)).orderBy(asc(tasks.status), desc(tasks.createdAt)) : Promise.resolve([]),
+  ]);
   return { objs, krs, tallies, linked };
 }
 

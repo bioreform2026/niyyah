@@ -23,24 +23,25 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
   const from = zoned(start, "00:00", tz), to = zoned(end, "00:00", tz);
   const T = schema.tasks;
 
-  const [team, done, openRows, reqOpen, reqDone] = await Promise.all([
+  const quarter = quarterOf(today);
+  const [team, done, openRows, reqOpen, reqDone, krs] = await Promise.all([
     getTeam(),
     db.select().from(T).where(and(eq(T.status, "done"), gte(T.completedAt, from), lt(T.completedAt, to))).orderBy(desc(T.completedAt)),
     db.select({ assigneeId: T.assigneeId, dueDate: T.dueDate, routineId: T.routineId }).from(T).where(sql`${T.status} <> 'done'`),
     db.select({ toId: schema.requests.toId, createdAt: schema.requests.createdAt }).from(schema.requests).where(eq(schema.requests.status, "open")),
     db.select({ id: schema.requests.id }).from(schema.requests).where(and(sql`${schema.requests.status} <> 'open'`, gte(schema.requests.updatedAt, from), lt(schema.requests.updatedAt, to))),
+    // key results this quarter
+    db.select({ kr: schema.keyResults, obj: schema.objectives.title }).from(schema.keyResults)
+      .innerJoin(schema.objectives, eq(schema.keyResults.objectiveId, schema.objectives.id))
+      .where(and(eq(schema.objectives.quarter, quarter), eq(schema.objectives.archived, false))),
   ]);
-
-  // key results this quarter, and when each last had a check-in
-  const quarter = quarterOf(today);
-  const krs = await db.select({ kr: schema.keyResults, obj: schema.objectives.title }).from(schema.keyResults)
-    .innerJoin(schema.objectives, eq(schema.keyResults.objectiveId, schema.objectives.id))
-    .where(and(eq(schema.objectives.quarter, quarter), eq(schema.objectives.archived, false)));
   const krIds = krs.map((k) => k.kr.id);
-  const last = krIds.length ? await db.select({ id: schema.krCheckins.keyResultId, at: sql<Date>`max(${schema.krCheckins.createdAt})` })
-    .from(schema.krCheckins).where(inArray(schema.krCheckins.keyResultId, krIds)).groupBy(schema.krCheckins.keyResultId) : [];
+  const [last, tallies] = await Promise.all([
+    krIds.length ? db.select({ id: schema.krCheckins.keyResultId, at: sql<Date>`max(${schema.krCheckins.createdAt})` })
+      .from(schema.krCheckins).where(inArray(schema.krCheckins.keyResultId, krIds)).groupBy(schema.krCheckins.keyResultId) : Promise.resolve([]),
+    taskTallies(krIds),
+  ]);
   const lastAt = new Map(last.map((l) => [l.id, new Date(l.at)]));
-  const tallies = await taskTallies(krIds);
   const expected = quarterElapsed(quarter);
   const weekAgo = Date.now() - 7 * 864e5;
   const stale = krs.filter(({ kr }) => kr.metric !== "tasks" && (lastAt.get(kr.id)?.getTime() ?? 0) < weekAgo);

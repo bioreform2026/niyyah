@@ -75,11 +75,24 @@ export function AppShell({ me, team, krs, counts, prayers, tz, children }: {
       if (e.key === "/") { e.preventDefault(); setPalette(true); }
     };
     window.addEventListener("keydown", onKey);
-    // keep shared data fresh when someone comes back to the tab
-    const onFocus = () => router.refresh();
-    window.addEventListener("focus", onFocus);
-    const poll = setInterval(() => document.visibilityState === "visible" && router.refresh(), 60_000);
-    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("focus", onFocus); clearInterval(poll); };
+    // Live updates: check a small fingerprint every few seconds and refresh only when something changed.
+    let last: string | null = null;
+    let busy = false;
+    const check = async () => {
+      if (busy || document.visibilityState !== "visible" || document.querySelector("[role=dialog]")) return;
+      busy = true;
+      try {
+        const r = await fetch("/api/pulse", { cache: "no-store" });
+        const { v } = await r.json();
+        if (last !== null && v !== last) router.refresh();
+        last = v;
+      } catch {} finally { busy = false; }
+    };
+    check();
+    const poll = setInterval(check, 8_000);
+    const onVisible = () => document.visibilityState === "visible" && check();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { window.removeEventListener("keydown", onKey); document.removeEventListener("visibilitychange", onVisible); clearInterval(poll); };
   }, [router]);
 
   const active = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));

@@ -25,9 +25,13 @@ export function describeRepeat(r: Pick<Routine, "days" | "monthDay">) {
 }
 
 /** Put today's copy of each matching routine on the person's list. Safe to call repeatedly. */
-export async function materializeRoutines(userId: string, date: string) {
+const done = new Map<string, string>(); // userId -> date already handled by this server instance
+
+export async function materializeRoutines(userId: string, date: string, force = false) {
+  if (!force && done.get(userId) === date) return;
   const rs = await db.select().from(schema.routines).where(and(eq(schema.routines.assigneeId, userId), eq(schema.routines.active, true)));
   const due = rs.filter((r) => runsOn(r, date));
+  done.set(userId, date);
   if (!due.length) return;
   await db.insert(schema.tasks).values(due.map((r) => ({
     title: r.title, description: r.description, assigneeId: r.assigneeId, creatorId: r.creatorId,

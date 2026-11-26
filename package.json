@@ -16,6 +16,7 @@
     "@fontsource-variable/bricolage-grotesque": "5.3.0",
     "@fontsource-variable/onest": "5.3.1",
     "@fontsource/amiri": "5.3.0",
+    "@neondatabase/serverless": "1.2.1",
     "adhan": "4.4.6",
     "bcryptjs": "3.0.3",
     "clsx": "2.1.1",

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import clsx from "clsx";
 import { Check, MessageSquareMore, Trash2 } from "lucide-react";
 import { deleteTask, updateTask } from "@/lib/actions";
@@ -33,9 +33,12 @@ export function TaskHeader({ t, canDelete }: { t: T; canDelete: boolean }) {
   );
 }
 
-export function TaskProps({ t, team, krs, faith, meId }: { t: T; team: Member[]; krs: KrOption[]; faith: boolean; meId: string }) {
+export function TaskProps({ t: server, team, krs, faith, meId }: { t: T; team: Member[]; krs: KrOption[]; faith: boolean; meId: string }) {
+  // show the change immediately; the server catches up in the background
+  const [t, setT] = useState(server);
+  useEffect(() => setT(server), [server]);
   const [, start] = useTransition();
-  const save = (patch: Partial<T>) => start(() => updateTask(t.id, patch as never));
+  const save = (patch: Partial<T>) => { setT((s) => ({ ...s, ...patch })); start(() => updateTask(t.id, patch as never)); };
   const blocks = faith
     ? [["fajr", "After Fajr"], ["dhuhr", "After Dhuhr"], ["asr", "After Asr"], ["maghrib", "After Maghrib"], ["isha", "After Isha"]]
     : [["fajr", "Morning"], ["dhuhr", "Midday"], ["asr", "Afternoon"], ["maghrib", "Evening"], ["isha", "Night"]];

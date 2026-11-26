@@ -5,7 +5,7 @@ import { Plus, MessageSquareMore, LifeBuoy, CornerDownRight } from "lucide-react
 import { db, schema } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { checklistCounts, dayStreak, getKrOptions, getTeam, getToday, salahStreak, taskTallies } from "@/lib/queries";
-import { addDays, currentBlockId, dayBlocks, fmtTime, prettyDate, quarterOf, salahTimes, weekday } from "@/lib/time";
+import { addDays, currentBlockId, dayBlocks, fmtTime, prettyDate, quarterOf, salahTimes, todayIn, weekday } from "@/lib/time";
 import { krProgress, quarterElapsed, health } from "@/lib/okr";
 import { DayArc } from "@/components/day-arc";
 import { SalahTracker } from "@/components/salah";
@@ -20,7 +20,21 @@ export const metadata = { title: "Today" };
 
 export default async function TodayPage() {
   const me = await requireUser();
-  const [d, team, krOpts] = await Promise.all([getToday(me), getTeam(), getKrOptions()]);
+  const quarter = quarterOf(todayIn(me.timezone));
+  // one round of reads, then one more for the counts that depend on them
+  const [d, team, krOpts, myKrs] = await Promise.all([
+    getToday(me), getTeam(), getKrOptions(),
+    db.select({ kr: schema.keyResults, obj: schema.objectives.title }).from(schema.keyResults)
+      .innerJoin(schema.objectives, eq(schema.keyResults.objectiveId, schema.objectives.id))
+      .where(and(eq(schema.keyResults.ownerId, me.id), eq(schema.objectives.quarter, quarter), eq(schema.objectives.archived, false))),
+  ]);
+  const krIds = myKrs.map((k) => k.kr.id);
+  const [steps, tallies, lastCheckins] = await Promise.all([
+    checklistCounts(d.myTasks.map((t) => t.id)),
+    taskTallies(krIds),
+    krIds.length ? db.select({ id: schema.krCheckins.keyResultId, at: sql<string>`max(${schema.krCheckins.createdAt})` })
+      .from(schema.krCheckins).where(inArray(schema.krCheckins.keyResultId, krIds)).groupBy(schema.krCheckins.keyResultId) : Promise.resolve([]),
+  ]);
   const { today } = d;
   const blocks = dayBlocks(me, today);
   const now = new Date();
@@ -29,7 +43,6 @@ export default async function TodayPage() {
   const nextBlock = blocks[curIdx + 1];
   const byId = new Map(team.map((u) => [u.id, u]));
   const krName = new Map(krOpts.map((k) => [k.id, k.title]));
-  const steps = await checklistCounts(d.myTasks.map((t) => t.id));
 
   const toRow = (t: Task): RowTask => ({
     id: t.id, number: t.number, title: t.title, status: t.status, priority: t.priority,
@@ -53,14 +66,6 @@ export default async function TodayPage() {
     return { date, label: "SMTWTFS"[weekday(date)], count: d.salah.filter((l) => l.date === date).length, isToday: date === today };
   });
 
-  // OKRs I own this quarter
-  const quarter = quarterOf(today);
-  const myKrs = await db.select({ kr: schema.keyResults, obj: schema.objectives.title }).from(schema.keyResults)
-    .innerJoin(schema.objectives, eq(schema.keyResults.objectiveId, schema.objectives.id))
-    .where(and(eq(schema.keyResults.ownerId, me.id), eq(schema.objectives.quarter, quarter), eq(schema.objectives.archived, false)));
-  const tallies = await taskTallies(myKrs.map((k) => k.kr.id));
-  const lastCheckins = myKrs.length ? await db.select({ id: schema.krCheckins.keyResultId, at: sql<string>`max(${schema.krCheckins.createdAt})` })
-    .from(schema.krCheckins).where(inArray(schema.krCheckins.keyResultId, myKrs.map((k) => k.kr.id))).groupBy(schema.krCheckins.keyResultId) : [];
   const lastAt = new Map(lastCheckins.map((l) => [l.id, new Date(l.at).getTime()]));
   const checkinDue = (id: string, metric: string) => metric !== "tasks" && (lastAt.get(id) ?? 0) < Date.now() - 7 * 864e5;
   const expected = quarterElapsed(quarter);

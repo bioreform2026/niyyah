@@ -12,15 +12,14 @@ export const metadata = { title: "Team" };
 export default async function TeamPage() {
   const me = await requireUser();
   const isAdmin = me.role === "admin";
-  const team = await getTeam(isAdmin);
   const today = todayIn(me.timezone);
   const t = schema.tasks;
-  const load = await db.select({
+  const [team, load] = await Promise.all([getTeam(isAdmin), db.select({
     id: t.assigneeId,
     open: sql<number>`count(*) filter (where ${t.status} <> 'done')`.mapWith(Number),
     overdue: sql<number>`count(*) filter (where ${t.status} <> 'done' and ${t.dueDate} < ${today})`.mapWith(Number),
     week: sql<number>`count(*) filter (where ${t.completedAt} > now() - interval '7 days')`.mapWith(Number),
-  }).from(t).groupBy(t.assigneeId);
+  }).from(t).groupBy(t.assigneeId)]);
   const by = new Map(load.map((l) => [l.id, l]));
 
   return (

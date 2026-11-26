@@ -2,6 +2,7 @@
 
 import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { and, eq, isNull, sql, count } from "drizzle-orm";
 import { z } from "zod";
@@ -20,7 +21,8 @@ const refresh = () => revalidatePath("/", "layout");
 async function notify(userId: string | null | undefined, actorId: string, text: string, href: string) {
   if (!userId || userId === actorId) return;
   await db.insert(notifications).values({ userId, actorId, text, href });
-  await pushTo(userId, { title: "Niyyah", body: text, url: href, tag: href });
+  // send to phones after the response, so the person clicking never waits on push services
+  after(() => pushTo(userId, { title: "Niyyah", body: text, url: href, tag: href }));
 }
 
 async function requireAdmin() {
@@ -137,7 +139,7 @@ export async function createRoutine(input: z.input<typeof routineInput>) {
     ...d, days: d.monthDay ? "" : [...new Set(d.days)].sort().join(","), monthDay: d.monthDay ?? null, creatorId: me.id,
   }).returning();
   const [assignee] = await db.select().from(users).where(eq(users.id, r.assigneeId));
-  if (assignee) await materializeRoutines(assignee.id, todayIn(assignee.timezone));
+  if (assignee) await materializeRoutines(assignee.id, todayIn(assignee.timezone), true);
   await notify(r.assigneeId, me.id, `${me.name} set up a routine for you: “${r.title}” (${describeRepeat(r)})`, "/tasks?scope=routines");
   refresh();
 }
