@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import clsx from "clsx";
 import { Plus, MessageSquareMore, LifeBuoy, CornerDownRight } from "lucide-react";
 import { db, schema } from "@/db";
@@ -58,6 +58,10 @@ export default async function TodayPage() {
     .innerJoin(schema.objectives, eq(schema.keyResults.objectiveId, schema.objectives.id))
     .where(and(eq(schema.keyResults.ownerId, me.id), eq(schema.objectives.quarter, quarter), eq(schema.objectives.archived, false)));
   const tallies = await taskTallies(myKrs.map((k) => k.kr.id));
+  const lastCheckins = myKrs.length ? await db.select({ id: schema.krCheckins.keyResultId, at: sql<string>`max(${schema.krCheckins.createdAt})` })
+    .from(schema.krCheckins).where(inArray(schema.krCheckins.keyResultId, myKrs.map((k) => k.kr.id))).groupBy(schema.krCheckins.keyResultId) : [];
+  const lastAt = new Map(lastCheckins.map((l) => [l.id, new Date(l.at).getTime()]));
+  const checkinDue = (id: string, metric: string) => metric !== "tasks" && (lastAt.get(id) ?? 0) < Date.now() - 7 * 864e5;
   const expected = quarterElapsed(quarter);
 
   const hijri = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura", { day: "numeric", month: "long", year: "numeric", timeZone: me.timezone }).format(now).replace(/ AH$/, "");
@@ -159,7 +163,7 @@ export default async function TodayPage() {
                     <span className={clsx("flex-none text-xs font-medium", h === "risk" ? "text-urgent" : h === "watch" ? "text-high" : "text-forest")}>{Math.round(p * 100)}%</span>
                   </div>
                   <ProgressBar value={p} expected={expected} tone={h === "risk" ? "urgent" : h === "watch" ? "high" : "forest"} />
-                  <p className="mt-1 truncate text-xs text-ink-3">{obj}</p>
+                  <p className="mt-1 flex items-center gap-2 text-xs text-ink-3"><span className="truncate">{obj}</span>{checkinDue(kr.id, kr.metric) && <span className="flex-none rounded bg-dawn-soft px-1.5 font-medium text-[#7A5518]">Check-in due</span>}</p>
                 </Link>
               );
             }) : <p className="px-2 py-1 text-ink-3">You don't own a key result this quarter. <Link href="/okrs" className="text-forest underline-offset-2 hover:underline">Open OKRs</Link></p>}

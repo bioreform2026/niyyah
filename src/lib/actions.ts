@@ -384,6 +384,13 @@ export async function updateMember(id: string, patch: { faithMode?: boolean; rol
   refresh();
 }
 
+export async function resetPassword(id: string, password: string) {
+  await requireAdmin();
+  if (password.length < 8) return { error: "Use 8 or more characters." };
+  await db.update(users).set({ passwordHash: await bcrypt.hash(password, 10) }).where(eq(users.id, id));
+  return { ok: true };
+}
+
 export async function updateProfile(input: { city?: string; madhab?: "hanafi" | "shafi"; password?: string; name?: string }) {
   const me = await requireUser();
   const patch: Partial<typeof users.$inferInsert> = {};

@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { UserPlus } from "lucide-react";
+import { KeyRound, UserPlus } from "lucide-react";
 import { Modal, ModalHead } from "./ui";
-import { addMember, updateMember } from "@/lib/actions";
+import { addMember, resetPassword, updateMember } from "@/lib/actions";
 
 const CITY_NAMES = ["Hyderabad", "Dubai", "Ras Al Khaimah", "Abu Dhabi", "Madinah", "Bengaluru", "Mumbai"];
 
@@ -62,5 +62,33 @@ export function MemberToggles({ id, faithMode, role, active, isMe }: { id: strin
       <Toggle on={role === "admin"} label="Admin" disabled={isMe} onChange={(v) => start(() => updateMember(id, { role: v ? "admin" : "member" }))} />
       <Toggle on={active} label="Active" disabled={isMe} onChange={(v) => start(() => updateMember(id, { active: v }))} />
     </div>
+  );
+}
+
+export function ResetPassword({ id, name }: { id: string; name: string }) {
+  const [open, setOpen] = useState(false);
+  const [pw, setPw] = useState("");
+  const [msg, setMsg] = useState<{ ok?: boolean; text: string } | null>(null);
+  const [pending, start] = useTransition();
+  return (
+    <>
+      <button className="btn btn-quiet h-7 px-2 text-[13px]" onClick={() => { setOpen(true); setMsg(null); setPw(""); }}><KeyRound size={14} /> Reset password</button>
+      <Modal open={open} onClose={() => setOpen(false)} label="Reset password" width={440}>
+        <ModalHead title={`Reset password for ${name.split(" ")[0]}`} onClose={() => setOpen(false)} />
+        <div className="space-y-3 px-5 py-4">
+          <label className="block"><span className="mb-1 block font-medium">New temporary password</span>
+            <input autoFocus className="field" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="8+ characters" /></label>
+          <p className="text-ink-2">Share it with them directly. They can change it in Settings after signing in.</p>
+          {msg && <p className={msg.ok ? "text-forest" : "text-urgent"} role="status">{msg.text}</p>}
+        </div>
+        <div className="flex justify-end gap-2 border-t border-line-2 px-5 py-3">
+          <button className="btn btn-quiet" onClick={() => setOpen(false)}>{msg?.ok ? "Done" : "Cancel"}</button>
+          {!msg?.ok && <button className="btn btn-primary" disabled={pending} onClick={() => start(async () => {
+            const r = await resetPassword(id, pw);
+            setMsg(r.error ? { text: r.error } : { ok: true, text: "Password reset." });
+          })}>{pending ? "Saving…" : "Reset password"}</button>}
+        </div>
+      </Modal>
+    </>
   );
 }

@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import clsx from "clsx";
 import { Command } from "cmdk";
 import {
-  Sun, ListChecks, MessagesSquare, Target, Users, Inbox, Settings, Plus, Search, LogOut, CircleDot, MessageSquareMore, LifeBuoy,
+  Sun, ListChecks, CalendarCheck, MessagesSquare, Target, Users, Inbox, Settings, Plus, Search, LogOut, CircleDot, MessageSquareMore, LifeBuoy,
 } from "lucide-react";
 import { Avatar, Modal, compose } from "./ui";
 import { Composer } from "./composer";
@@ -21,6 +21,7 @@ const NAV = [
   { href: "/tasks", label: "Tasks", icon: ListChecks, key: "t" },
   { href: "/requests", label: "Requests", icon: MessagesSquare, key: "r" },
   { href: "/okrs", label: "OKRs", icon: Target, key: "o" },
+  { href: "/review", label: "Weekly review", icon: CalendarCheck, key: "w" },
   { href: "/team", label: "Team", icon: Users, key: "m" },
   { href: "/inbox", label: "Inbox", icon: Inbox, key: "i" },
 ];
@@ -138,7 +139,7 @@ export function AppShell({ me, team, krs, counts, prayers, tz, children }: {
           <Link key={href} href={href} className={clsx("flex flex-col items-center gap-0.5 px-3 py-2 text-[11px]", active(href) ? "text-forest" : "text-ink-3")}><Icon size={20} />{label}</Link>
         ))}
         <button onClick={() => compose({ kind: "task" })} className="-mt-6 grid h-12 w-12 place-items-center rounded-full bg-forest text-white shadow-lg" aria-label="New task"><Plus size={22} /></button>
-        {[NAV[2], NAV[5]].map(({ href, label, icon: Icon }) => (
+        {[NAV[2], NAV[6]].map(({ href, label, icon: Icon }) => (
           <Link key={href} href={href} className={clsx("relative flex flex-col items-center gap-0.5 px-3 py-2 text-[11px]", active(href) ? "text-forest" : "text-ink-3")}>
             <Icon size={20} />{label}
             {badge(href) > 0 && <span className="absolute right-2 top-1 h-2 w-2 rounded-full bg-urgent" />}

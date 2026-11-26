@@ -5,7 +5,7 @@ import { requireUser } from "@/lib/auth";
 import { getTeam } from "@/lib/queries";
 import { todayIn } from "@/lib/time";
 import { Avatar } from "@/components/ui";
-import { AddMember, MemberToggles } from "@/components/team-client";
+import { AddMember, MemberToggles, ResetPassword } from "@/components/team-client";
 
 export const metadata = { title: "Team" };
 
@@ -52,7 +52,7 @@ export default async function TeamPage() {
                 <span className={`text-right ${l?.overdue ? "font-medium text-urgent" : "text-ink-3"}`}>{l?.overdue ?? 0}</span>
                 <span className="text-right text-forest">{l?.week ?? 0}</span>
               </div>
-              {isAdmin && <div className="mt-2.5 pl-11"><MemberToggles id={u.id} faithMode={u.faithMode} role={u.role} active={u.active} isMe={u.id === me.id} /></div>}
+              {isAdmin && <div className="mt-2.5 flex flex-wrap items-center gap-4 pl-11"><MemberToggles id={u.id} faithMode={u.faithMode} role={u.role} active={u.active} isMe={u.id === me.id} />{u.id !== me.id && <ResetPassword id={u.id} name={u.name} />}</div>}
             </div>
           );
         })}
