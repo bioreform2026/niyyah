@@ -32,7 +32,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
     <div className="mx-auto max-w-[1080px] px-5 py-7 md:px-8">
       <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-[26px] font-semibold">Requests</h1>
+          <h1 className="text-[24px] leading-7">Requests</h1>
           <p className="text-ink-2">Ask someone for an update or raise a ticket. Replies land here and in their inbox.</p>
         </div>
         <div className="flex gap-2">
@@ -41,10 +41,10 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
         </div>
       </header>
       <div className="mb-4 flex items-center gap-2">
-        <div className="flex rounded-md border border-line bg-surface p-0.5">
+        <div className="flex gap-5 border-b-2 border-line" role="tablist">
           {TABS.map(([t, l]) => (
             <Link key={t} href={`/requests?tab=${t}${showClosed ? "&closed=1" : ""}`} aria-current={tab === t ? "page" : undefined}
-              className={clsx("rounded px-3 py-1 text-[13px]", tab === t ? "bg-forest text-white" : "text-ink-2 hover:bg-line-2")}>{l}</Link>
+              className={clsx("-mb-0.5 border-b-2 pb-2 font-medium", tab === t ? "border-forest text-forest" : "border-transparent text-ink-2 hover:text-ink")}>{l}</Link>
           ))}
         </div>
         <Link href={`/requests?tab=${tab}${showClosed ? "" : "&closed=1"}`} className="ml-auto text-[13px] text-ink-3 hover:text-ink">{showClosed ? "Hide closed" : "Show closed"}</Link>
@@ -63,7 +63,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
                   <p className="text-xs text-ink-3">RQ-{r.number}, {byId.get(r.fromId)?.name.split(" ")[0]} to {byId.get(r.toId)?.name.split(" ")[0]}{r.dueDate && `, needed ${prettyDate(r.dueDate, today).toLowerCase()}`}</p>
                 </div>
                 {r.priority !== "normal" && <PriorityIcon p={r.priority} />}
-                <span className={clsx("rounded px-2 text-xs font-medium leading-6", STATUS_STYLE[r.status])}>{STATUS_LABEL[r.status]}</span>
+                <span className={STATUS_STYLE[r.status]}>{STATUS_LABEL[r.status]}</span>
                 <Avatar user={other} size={24} />
               </Link>
             );

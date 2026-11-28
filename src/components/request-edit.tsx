@@ -17,7 +17,7 @@ export function RequestEdit({ r, team }: { r: R; team: { id: string; name: strin
       <button className="btn btn-quiet h-7 px-2 text-[13px]" onClick={() => confirm("Delete this request and its replies? This can't be undone.") && start(() => deleteRequest(r.id))}><Trash2 size={14} /> Delete</button>
       <Modal open={open} onClose={() => setOpen(false)} label="Edit request">
         <ModalHead title="Edit request" onClose={() => setOpen(false)} />
-        <div className="space-y-3 px-5 py-4">
+        <div className="space-y-3 px-6 py-3">
           <label className="block"><span className="mb-1 block font-medium">Title</span><input className="field" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></label>
           <label className="block"><span className="mb-1 block font-medium">Details</span><textarea rows={4} className="field resize-y" value={f.body ?? ""} onChange={(e) => setF({ ...f, body: e.target.value })} /></label>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -32,7 +32,7 @@ export function RequestEdit({ r, team }: { r: R; team: { id: string; name: strin
           </div>
           {err && <p className="text-sm text-urgent">{err}</p>}
         </div>
-        <div className="flex justify-end gap-2 border-t border-line-2 px-5 py-3">
+        <div className="flex justify-end gap-2 px-6 pb-5 pt-3">
           <button className="btn btn-quiet" onClick={() => setOpen(false)}>Cancel</button>
           <button className="btn btn-primary" disabled={pending} onClick={() => {
             if (!f.title.trim()) return setErr("Give the request a title.");

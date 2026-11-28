@@ -1,5 +1,5 @@
 export const STATUS_STYLE: Record<string, string> = {
-  open: "bg-dawn-soft text-[#7A5518]", answered: "bg-[#E3ECF5] text-sky", closed: "bg-line-2 text-ink-3",
+  open: "lozenge lz-moved", answered: "lozenge lz-inprogress", closed: "lozenge lz-success",
 };
 export const STATUS_LABEL: Record<string, string> = { open: "Waiting", answered: "Replied", closed: "Closed" };
 

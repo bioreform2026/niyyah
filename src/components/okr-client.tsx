@@ -9,7 +9,7 @@ import type { Member } from "@/lib/queries";
 
 function Footer({ onCancel, pending, label, onSave }: { onCancel: () => void; pending: boolean; label: string; onSave: () => void }) {
   return (
-    <div className="flex justify-end gap-2 border-t border-line-2 px-5 py-3">
+    <div className="flex justify-end gap-2 px-6 pb-5 pt-3">
       <button className="btn btn-quiet" onClick={onCancel}>Cancel</button>
       <button className="btn btn-primary" disabled={pending} onClick={onSave}>{pending ? "Saving…" : label}</button>
     </div>
@@ -17,11 +17,17 @@ function Footer({ onCancel, pending, label, onSave }: { onCancel: () => void; pe
 }
 const L = ({ label, children }: { label: string; children: React.ReactNode }) => <label className="block"><span className="mb-1 block font-medium">{label}</span>{children}</label>;
 
-export function NewObjective({ quarter, team, meId }: { quarter: string; team: Member[]; meId: string }) {
+type ObjOpt = { id: string; title: string };
+function Supports({ value, onChange, options }: { value: string; onChange: (v: string) => void; options: ObjOpt[] }) {
+  if (!options.length) return null;
+  return <L label="Supports (optional)"><select className="field" value={value} onChange={(e) => onChange(e.target.value)}><option value="">Nothing, this is a top-level objective</option>{options.map((o) => <option key={o.id} value={o.id}>{o.title}</option>)}</select></L>;
+}
+
+export function NewObjective({ quarter, team, meId, parents = [] }: { quarter: string; team: Member[]; meId: string; parents?: ObjOpt[] }) {
   const sp = useSearchParams();
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [f, setF] = useState({ title: "", description: "", ownerId: meId });
+  const [f, setF] = useState({ title: "", description: "", ownerId: meId, parentId: "" });
   const [err, setErr] = useState("");
   const [pending, start] = useTransition();
   useEffect(() => { if (sp.get("new") === "1") { setOpen(true); router.replace("/okrs"); } }, [sp, router]);
@@ -30,15 +36,16 @@ export function NewObjective({ quarter, team, meId }: { quarter: string; team: M
       <button className="btn btn-primary" onClick={() => setOpen(true)}><Plus size={15} /> New objective</button>
       <Modal open={open} onClose={() => setOpen(false)} label="New objective">
         <ModalHead title={`New objective for ${quarter.replace("-", " ")}`} onClose={() => setOpen(false)} />
-        <div className="space-y-3 px-5 py-4">
+        <div className="space-y-3 px-6 py-3">
           <L label="Objective"><input autoFocus className="field" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="Win the first 10 UAE hospitality accounts" /></L>
           <L label="Why it matters (optional)"><textarea rows={2} className="field resize-none" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></L>
           <L label="Owner"><select className="field" value={f.ownerId} onChange={(e) => setF({ ...f, ownerId: e.target.value })}>{team.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></L>
+          <Supports value={f.parentId} onChange={(v) => setF({ ...f, parentId: v })} options={parents} />
           {err && <p className="text-sm text-urgent">{err}</p>}
         </div>
         <Footer onCancel={() => setOpen(false)} pending={pending} label="Create objective" onSave={() => {
           if (!f.title.trim()) return setErr("Write the objective first.");
-          start(async () => { await createObjective({ ...f, quarter }); setOpen(false); setF({ title: "", description: "", ownerId: meId }); });
+          start(async () => { await createObjective({ ...f, parentId: f.parentId || null, quarter }); setOpen(false); setF({ title: "", description: "", ownerId: meId, parentId: "" }); });
         }} />
       </Modal>
     </>
@@ -56,7 +63,7 @@ export function AddKeyResult({ objectiveId, team, meId }: { objectiveId: string;
       <button className="btn btn-quiet h-8 px-2 text-[13px]" onClick={() => setOpen(true)}><Plus size={14} /> Add key result</button>
       <Modal open={open} onClose={() => setOpen(false)} label="New key result">
         <ModalHead title="New key result" onClose={() => setOpen(false)} />
-        <div className="space-y-3 px-5 py-4">
+        <div className="space-y-3 px-6 py-3">
           <L label="Key result"><input autoFocus className="field" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="Signed purchase orders from UAE hotels" /></L>
           <div className="grid grid-cols-2 gap-3">
             <L label="Owner"><select className="field" value={f.ownerId} onChange={(e) => setF({ ...f, ownerId: e.target.value })}>{team.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></L>
@@ -103,7 +110,7 @@ export function CheckIn({ kr }: { kr: { id: string; title: string; currentValue:
       <button className="btn btn-line h-7 px-2 text-[13px]" onClick={() => setOpen(true)}>Check in</button>
       <Modal open={open} onClose={() => setOpen(false)} label="Check in" width={480}>
         <ModalHead title="Check in" onClose={() => setOpen(false)} />
-        <div className="space-y-4 px-5 py-4">
+        <div className="space-y-4 px-6 py-3">
           <p className="text-ink-2">{kr.title}</p>
           <L label={`Where are we now? Target is ${kr.targetValue}${kr.metric === "percent" ? "%" : kr.unit ? ` ${kr.unit}` : ""}`}>
             <input autoFocus inputMode="decimal" className="field" value={v} onChange={(e) => setV(e.target.value)} />
@@ -135,30 +142,32 @@ export function DeleteObjective({ id }: { id: string }) {
   return <button className="btn btn-quiet h-7 px-2 text-[13px]" onClick={() => confirm("Delete this objective and its key results?") && start(() => deleteObjective(id))}><Trash2 size={14} /> Delete</button>;
 }
 
-export function EditObjective({ o, team, canDelete }: { o: { id: string; title: string; description: string | null; ownerId: string }; team: Member[]; canDelete: boolean }) {
+export function EditObjective({ o, team, canDelete, parents = [] }: { o: { id: string; title: string; description: string | null; ownerId: string; parentId: string | null }; team: Member[]; canDelete: boolean; parents?: ObjOpt[] }) {
   const [open, setOpen] = useState(false);
-  const [f, setF] = useState({ title: o.title, description: o.description ?? "", ownerId: o.ownerId });
+  const init = { title: o.title, description: o.description ?? "", ownerId: o.ownerId, parentId: o.parentId ?? "" };
+  const [f, setF] = useState(init);
   const [err, setErr] = useState("");
   const [pending, start] = useTransition();
   return (
     <>
-      <button className="btn btn-quiet h-7 px-2 text-[13px]" onClick={() => { setF({ title: o.title, description: o.description ?? "", ownerId: o.ownerId }); setOpen(true); }}><Pencil size={14} /> Edit</button>
+      <button className="btn btn-quiet h-7 px-2 text-[13px]" onClick={() => { setF(init); setOpen(true); }}><Pencil size={14} /> Edit</button>
       <Modal open={open} onClose={() => setOpen(false)} label="Edit objective">
         <ModalHead title="Edit objective" onClose={() => setOpen(false)} />
-        <div className="space-y-3 px-5 py-4">
+        <div className="space-y-3 px-6 py-3">
           <L label="Objective"><input autoFocus className="field" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></L>
           <L label="Why it matters"><textarea rows={2} className="field resize-none" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></L>
           <L label="Owner"><select className="field" value={f.ownerId} onChange={(e) => setF({ ...f, ownerId: e.target.value })}>{team.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></L>
+          <Supports value={f.parentId} onChange={(v) => setF({ ...f, parentId: v })} options={parents.filter((p) => p.id !== o.id)} />
           {err && <p className="text-sm text-urgent">{err}</p>}
         </div>
-        <div className="flex flex-wrap items-center gap-2 border-t border-line-2 px-5 py-3">
+        <div className="flex flex-wrap items-center gap-2 px-6 pb-5 pt-3">
           <button className="btn btn-quiet" disabled={pending} onClick={() => confirm("Archive this objective? It leaves the OKR page but its history stays.") && start(async () => { await updateObjective(o.id, { archived: true }); setOpen(false); })}><Archive size={14} /> Archive</button>
           {canDelete && <button className="btn btn-quiet text-urgent" disabled={pending} onClick={() => confirm("Delete this objective and its key results? Linked tasks stay. This can't be undone.") && start(async () => { await deleteObjective(o.id); setOpen(false); })}><Trash2 size={14} /> Delete</button>}
           <span className="flex-1" />
           <button className="btn btn-quiet" onClick={() => setOpen(false)}>Cancel</button>
           <button className="btn btn-primary" disabled={pending} onClick={() => {
             if (!f.title.trim()) return setErr("Write the objective first.");
-            start(async () => { await updateObjective(o.id, { title: f.title.trim(), description: f.description.trim() || null, ownerId: f.ownerId }); setOpen(false); });
+            start(async () => { await updateObjective(o.id, { title: f.title.trim(), description: f.description.trim() || null, ownerId: f.ownerId, parentId: f.parentId || null }); setOpen(false); });
           }}>{pending ? "Saving…" : "Save changes"}</button>
         </div>
       </Modal>
@@ -181,7 +190,7 @@ export function EditKeyResult({ kr, team, history }: { kr: KR; team: Member[]; h
       <button aria-label="Edit key result" className="btn btn-quiet h-7 px-1.5" onClick={() => { setF(init); setErr(""); setOpen(true); }}><Pencil size={14} /></button>
       <Modal open={open} onClose={() => setOpen(false)} label="Edit key result" width={600}>
         <ModalHead title="Edit key result" onClose={() => setOpen(false)} />
-        <div className="space-y-3 px-5 py-4">
+        <div className="space-y-3 px-6 py-3">
           <L label="Key result"><input className="field" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></L>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="col-span-2 sm:col-span-1"><L label="Owner"><select className="field" value={f.ownerId} onChange={(e) => setF({ ...f, ownerId: e.target.value })}>{team.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></L></div>
@@ -209,7 +218,7 @@ export function EditKeyResult({ kr, team, history }: { kr: KR; team: Member[]; h
             </div>
           )}
         </div>
-        <div className="flex justify-end gap-2 border-t border-line-2 px-5 py-3">
+        <div className="flex justify-end gap-2 px-6 pb-5 pt-3">
           <button className="btn btn-quiet" onClick={() => setOpen(false)}>Cancel</button>
           <button className="btn btn-primary" disabled={pending} onClick={() => {
             if (!f.title.trim()) return setErr("Write the key result first.");

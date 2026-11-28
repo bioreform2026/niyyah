@@ -17,7 +17,7 @@ function Body({ text }: { text: string }) {
 }
 
 export function Thread({ parentType, parentId, items, me, team = [], placeholder }: {
-  parentType: "task" | "request"; parentId: string; items: C[]; me: { name: string; color: string }; team?: P[]; placeholder?: string;
+  parentType: "task" | "request" | "page"; parentId: string; items: C[]; me: { name: string; color: string }; team?: P[]; placeholder?: string;
 }) {
   const [text, setText] = useState("");
   const [caret, setCaret] = useState(0);

@@ -6,7 +6,7 @@ import clsx from "clsx";
 import { Target, CircleDot, MessageSquareMore, LifeBuoy, Repeat } from "lucide-react";
 import { Modal, ModalHead, Avatar, PriorityIcon } from "./ui";
 import { createRequest, createRoutine, createTask } from "@/lib/actions";
-import type { Member, KrOption } from "@/lib/queries";
+import type { Member, KrOption, ProjectOption } from "@/lib/queries";
 import type { Prayer } from "@/db/schema";
 
 type Me = { id: string; faithMode: boolean; today: string };
@@ -39,7 +39,7 @@ export function parseQuick(text: string, team: Member[], today: string) {
   return out;
 }
 
-export function Composer({ me, team, krs }: { me: Me; team: Member[]; krs: KrOption[] }) {
+export function Composer({ me, team, krs, projects }: { me: Me; team: Member[]; krs: KrOption[]; projects: ProjectOption[] }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<Kind>("task");
@@ -50,7 +50,7 @@ export function Composer({ me, team, krs }: { me: Me; team: Member[]; krs: KrOpt
 
   const blank = useCallback(() => ({
     title: "", description: "", assigneeId: me.id, priority: "normal", dueDate: me.today as string | "", block: "" as Prayer | "",
-    keyResultId: "", repeat: "none" as "none" | "daily" | "monsat" | "weekly" | "monthly", reqType: "update" as "update" | "ticket", toId: team.find((u) => u.id !== me.id)?.id ?? me.id, taskId: "",
+    keyResultId: "", projectId: "", repeat: "none" as "none" | "daily" | "monsat" | "weekly" | "monthly", reqType: "update" as "update" | "ticket", toId: team.find((u) => u.id !== me.id)?.id ?? me.id, taskId: "",
   }), [me, team]);
   const [f, setF] = useState(blank);
   const set = (patch: Partial<ReturnType<typeof blank>>) => setF((s) => ({ ...s, ...patch }));
@@ -62,7 +62,6 @@ export function Composer({ me, team, krs }: { me: Me; team: Member[]; krs: KrOpt
       setF({ ...blank(), ...(d.defaults ?? {}) });
       setError(null);
       setOpen(true);
-      setTimeout(() => titleRef.current?.focus(), 30);
     };
     window.addEventListener("niyyah:compose", onCompose);
     return () => window.removeEventListener("niyyah:compose", onCompose);
@@ -98,7 +97,7 @@ export function Composer({ me, team, krs }: { me: Me; team: Member[]; krs: KrOpt
         } else if (kind === "task") {
           const r = await createTask({
             title, description: f.description || null, assigneeId: assignee, priority: priority as "normal",
-            dueDate: due || null, block: (block || null) as Prayer | null, keyResultId: f.keyResultId || null,
+            dueDate: due || null, block: (block || null) as Prayer | null, keyResultId: f.keyResultId || null, projectId: f.projectId || null,
           });
           if (another) { setF({ ...blank(), keyResultId: f.keyResultId }); titleRef.current?.focus(); }
           else { setOpen(false); if (location.pathname.startsWith("/tasks/")) router.push(`/tasks/${r.number}`); }
@@ -138,8 +137,8 @@ export function Composer({ me, team, krs }: { me: Me; team: Member[]; krs: KrOpt
             );
           })}
         </div>
-        <div className="space-y-3 px-5 py-4">
-          <input ref={titleRef} value={f.title} onChange={(e) => set({ title: e.target.value })}
+        <div className="space-y-3 px-6 py-3">
+          <input ref={titleRef} autoFocus value={f.title} onChange={(e) => set({ title: e.target.value })}
             placeholder={kind === "task" ? "Send revised quote to Ownly @rehan tomorrow !high" : f.reqType === "update" ? "Where are we on the RAKEZ licence?" : "Label printer at Kothur is jamming"}
             className="w-full bg-transparent font-display text-[19px] focus-visible:outline-none font-medium outline-none placeholder:text-ink-3/60" aria-label="Title" />
           <textarea value={f.description} onChange={(e) => set({ description: e.target.value })} rows={3}
@@ -174,6 +173,15 @@ export function Composer({ me, team, krs }: { me: Me; team: Member[]; krs: KrOpt
             </label>
           </div>
 
+          {kind === "task" && projects.length > 0 && (
+            <label className="block">
+              <span className="mb-1 block text-xs text-ink-3">Project</span>
+              <select className="field h-9 py-0" value={f.projectId} onChange={(e) => set({ projectId: e.target.value })}>
+                <option value="">No project</option>
+                {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </label>
+          )}
           <div className={kind === "task" ? "grid gap-2 sm:grid-cols-[1fr_190px]" : ""}>
           <label className="block">
             <span className="mb-1 flex items-center gap-1.5 text-xs text-ink-3"><Target size={12} /> Moves which key result?</span>
@@ -207,7 +215,7 @@ export function Composer({ me, team, krs }: { me: Me; team: Member[]; krs: KrOpt
           )}
           {error && <p className="text-sm text-urgent" role="alert">{error}</p>}
         </div>
-        <div className="flex items-center justify-between border-t border-line-2 px-5 py-3">
+        <div className="flex items-center justify-between px-6 pb-5 pt-3">
           <p className="hidden text-xs text-ink-3 sm:block">Type <b>@name</b>, <b>!high</b>, <b>^asr</b> or <b>tomorrow</b> in the title</p>
           <div className="flex items-center gap-3">
             {kind === "task" && f.repeat === "none" && (

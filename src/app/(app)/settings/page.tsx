@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import { requireUser } from "@/lib/auth";
-import { SettingsForm } from "@/components/settings-client";
+import { SettingsForm, SignOutEverywhere } from "@/components/settings-client";
 import { PushSettings } from "@/components/push-toggle";
 
 export const metadata = { title: "Settings" };
@@ -9,9 +9,13 @@ export default async function SettingsPage() {
   const me = await requireUser();
   return (
     <div className="mx-auto max-w-[620px] px-5 py-7 md:px-8">
-      <h1 className="mb-1 text-[26px] font-semibold">Settings</h1>
+      <h1 className="mb-1 text-[24px] leading-7">Settings</h1>
       <p className="mb-5 text-ink-2">{me.email}</p>
       <SettingsForm name={me.name} city={me.city} madhab={me.madhab} faith={me.faithMode} />
+      <section className="mt-6 rounded-lg border border-line bg-surface p-5">
+        <h2 className="mb-3 text-[16px]">Security</h2>
+        <SignOutEverywhere />
+      </section>
       <section className="mt-6 rounded-lg border border-line bg-surface p-5">
         <h2 className="mb-1 text-[15px] font-semibold">Notifications</h2>
         <p className="mb-3 text-ink-2">A ping when you're assigned work, asked for an update or mentioned, and a short brief each morning.</p>

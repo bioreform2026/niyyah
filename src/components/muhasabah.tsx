@@ -35,12 +35,12 @@ export function CloseDay({ faith, closed, stats, streak }: {
 
       <Modal open={open} onClose={() => setOpen(false)} label={name} width={520}>
         <ModalHead title={name} onClose={() => setOpen(false)} />
-        <div className="space-y-4 px-5 py-4">
+        <div className="space-y-4 px-6 py-3">
           <div className="grid grid-cols-3 gap-2 text-center">
             <div className="rounded-md bg-sage py-2"><p className="font-display text-xl font-semibold text-forest">{stats.done}</p><p className="text-xs text-ink-2">done today</p></div>
             <div className="rounded-md bg-line-2 py-2"><p className="font-display text-xl font-semibold">{stats.open}</p><p className="text-xs text-ink-2">carry to tomorrow</p></div>
             {stats.salah !== null
-              ? <div className="rounded-md bg-dawn-soft py-2"><p className="font-display text-xl font-semibold text-[#7A5518]">{stats.salah}/5</p><p className="text-xs text-ink-2">salah logged</p></div>
+              ? <div className="rounded-md bg-dawn-soft py-2"><p className="font-display text-xl font-semibold text-warn-text">{stats.salah}/5</p><p className="text-xs text-ink-2">salah logged</p></div>
               : <div className="rounded-md bg-line-2 py-2"><p className="font-display text-xl font-semibold">{streak}</p><p className="text-xs text-ink-2">day streak</p></div>}
           </div>
           {([
@@ -54,7 +54,7 @@ export function CloseDay({ faith, closed, stats, streak }: {
             </label>
           ))}
         </div>
-        <div className="flex justify-end gap-2 border-t border-line-2 px-5 py-3">
+        <div className="flex justify-end gap-2 px-6 pb-5 pt-3">
           <button className="btn btn-quiet" onClick={() => setOpen(false)}>Cancel</button>
           <button className="btn btn-primary" disabled={pending} onClick={() => start(async () => { await closeDay(f); setOpen(false); })}>
             {pending ? "Saving…" : closed ? "Save reflection" : "Close the day"}

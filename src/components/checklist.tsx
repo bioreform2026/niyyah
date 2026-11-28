@@ -7,7 +7,7 @@ import { addChecklistItem, deleteChecklistItem, renameChecklistItem, toggleCheck
 
 type Item = { id: string; text: string; done: boolean };
 
-export function Checklist({ taskId, items }: { taskId: string; items: Item[] }) {
+export function Checklist({ taskId, items, canEdit = true }: { taskId: string; items: Item[]; canEdit?: boolean }) {
   const [list, apply] = useOptimistic(items, (s, a: { type: "toggle" | "remove"; id: string } | { type: "add"; text: string }) =>
     a.type === "add" ? [...s, { id: `tmp-${s.length}`, text: a.text, done: false }]
       : a.type === "toggle" ? s.map((i) => (i.id === a.id ? { ...i, done: !i.done } : i))
@@ -36,7 +36,7 @@ export function Checklist({ taskId, items }: { taskId: string; items: Item[] }) 
           </>
         )}
       </div>
-      <ul>
+      <ul className={canEdit ? "" : "pointer-events-none"}>
         {list.map((i) => (
           <li key={i.id} className="group flex items-center gap-3 rounded-md px-2 py-1.5 hover:bg-line-2/70">
             <button className="check !h-4 !w-4 !rounded" data-done={i.done} aria-label={i.done ? `Uncheck ${i.text}` : `Check ${i.text}`}
@@ -49,11 +49,11 @@ export function Checklist({ taskId, items }: { taskId: string; items: Item[] }) 
           </li>
         ))}
       </ul>
-      <div className="mt-1 flex items-center gap-2 px-2">
+      {canEdit && <div className="mt-1 flex items-center gap-2 px-2">
         <Plus size={15} className="text-ink-3" />
         <input ref={input} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), add())}
           placeholder="Add a step and press Enter" aria-label="New checklist step" className="h-8 flex-1 bg-transparent outline-none placeholder:text-ink-3 focus-visible:outline-none" />
-      </div>
+      </div>}
     </section>
   );
 }

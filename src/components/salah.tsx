@@ -11,7 +11,7 @@ type P = { id: Prayer; label: string; time: string; started: boolean };
 const STATUS: Record<SalahStatus, { label: string; short: string; cls: string; icon: typeof Check }> = {
   jamaah: { label: "With jamaah", short: "Jamaah", cls: "bg-forest text-white border-forest", icon: Users },
   ontime: { label: "On time", short: "On time", cls: "bg-sage text-forest border-forest/30", icon: Check },
-  late: { label: "Prayed late", short: "Late", cls: "bg-dawn-soft text-[#7A5518] border-dawn/40", icon: Clock },
+  late: { label: "Prayed late", short: "Late", cls: "bg-dawn-soft text-warn-text border-dawn/40", icon: Clock },
   qadha: { label: "Made up (qadha)", short: "Qadha", cls: "bg-line-2 text-ink-2 border-line", icon: RotateCcw },
 };
 

@@ -6,8 +6,11 @@ const PUBLIC = ["/login", "/setup", "/api/cron"];
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
   if (PUBLIC.some((p) => pathname.startsWith(p))) return NextResponse.next();
-  const uid = await readSession(req.cookies.get(COOKIE)?.value);
-  if (!uid) return NextResponse.redirect(new URL("/login", req.url));
+  const session = await readSession(req.cookies.get(COOKIE)?.value);
+  if (!session) {
+    if (pathname.startsWith("/api/")) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
+    return NextResponse.redirect(new URL("/login", req.url));
+  }
   return NextResponse.next();
 }
 

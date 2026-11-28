@@ -4,15 +4,17 @@ import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
-import { and, eq, isNull, sql, count } from "drizzle-orm";
+import { and, eq, gte, isNull, sql, count } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import type { Prayer, SalahStatus } from "@/db/schema";
-import { currentUser, endSession, requireUser, startSession } from "./auth";
+import { audit, clientIp, currentUser, endSession, requireUser, startSession } from "./auth";
 import { addDays, todayIn } from "./time";
 import { CITIES } from "./cities";
 import { describeRepeat, materializeRoutines } from "./routines";
 import { pushTo } from "./push";
+import { TEMPLATES, type TemplateKey } from "./templates";
+import { del as delBlob } from "@vercel/blob";
 
 const { users, tasks, routines, checklistItems, requests, comments, notifications, salahLogs, dayLogs, objectives, keyResults, krCheckins } = schema;
 
@@ -25,6 +27,30 @@ async function notify(userId: string | null | undefined, actorId: string, text: 
   after(() => pushTo(userId, { title: "Niyyah", body: text, url: href, tag: href }));
 }
 
+class Forbidden extends Error {}
+const deny = (msg: string) => { throw new Forbidden(msg); };
+type Me = Awaited<ReturnType<typeof requireUser>>;
+
+/** Tasks: the creator, the assignee, the project lead or an admin may change them. */
+async function taskFor(me: Me, taskId: string) {
+  const [t] = await db.select().from(tasks).where(eq(tasks.id, taskId));
+  if (!t) deny("That task no longer exists");
+  if (me.role === "admin" || t!.creatorId === me.id || t!.assigneeId === me.id) return t!;
+  if (t!.projectId) {
+    const [p] = await db.select({ leadId: schema.projects.leadId }).from(schema.projects).where(eq(schema.projects.id, t!.projectId));
+    if (p?.leadId === me.id) return t!;
+  }
+  return deny("Only the creator, the assignee, the project lead or an admin can change this task");
+}
+
+/** Key results: their owner, the objective's owner or an admin. */
+async function krFor(me: Me, krId: string) {
+  const [row] = await db.select({ kr: keyResults, ownerId: objectives.ownerId }).from(keyResults).innerJoin(objectives, eq(keyResults.objectiveId, objectives.id)).where(eq(keyResults.id, krId));
+  if (!row) deny("That key result no longer exists");
+  if (me.role !== "admin" && row!.kr.ownerId !== me.id && row!.ownerId !== me.id) deny("Only the key result's owner, the objective's owner or an admin can change this");
+  return row!.kr;
+}
+
 async function requireAdmin() {
   const u = await requireUser();
   if (u.role !== "admin") throw new Error("Only admins can do this");
@@ -33,34 +59,64 @@ async function requireAdmin() {
 
 /* ---------------- auth ---------------- */
 
+// A real bcrypt hash of a random string, so unknown emails take as long as wrong passwords.
+const DUMMY_HASH = "$2b$12$glwljlXqUhlmjwUkcsF/xOu03mrh39ixPZYfgBZhQfQsmh8u2CDgi";
+const WINDOW = sql`now() - interval '15 minutes'`;
+
 export async function login(_: unknown, form: FormData) {
-  const email = String(form.get("email") ?? "").trim().toLowerCase();
-  const password = String(form.get("password") ?? "");
+  const email = String(form.get("email") ?? "").trim().toLowerCase().slice(0, 200);
+  const password = String(form.get("password") ?? "").slice(0, 200);
+  const ip = await clientIp();
+  const [{ byEmail }] = await db.select({ byEmail: count() }).from(schema.loginAttempts).where(and(eq(schema.loginAttempts.email, email), gte(schema.loginAttempts.createdAt, WINDOW)));
+  const [{ byIp }] = ip ? await db.select({ byIp: count() }).from(schema.loginAttempts).where(and(eq(schema.loginAttempts.ip, ip), gte(schema.loginAttempts.createdAt, WINDOW))) : [{ byIp: 0 }];
+  if (byEmail >= 5 || byIp >= 20) {
+    await audit(null, "login.blocked", email);
+    return { error: "Too many attempts. Wait 15 minutes, or ask an admin to reset your password." };
+  }
   const [u] = await db.select().from(users).where(eq(users.email, email));
-  if (!u || !u.active || !(await bcrypt.compare(password, u.passwordHash))) {
+  const ok = await bcrypt.compare(password, u?.passwordHash ?? DUMMY_HASH);
+  if (!u || !u.active || !ok) {
+    await db.insert(schema.loginAttempts).values({ email, ip });
+    await audit(u?.id ?? null, "login.failed", email);
     return { error: "That email and password don't match an account." };
   }
-  await startSession(u.id);
+  await db.delete(schema.loginAttempts).where(eq(schema.loginAttempts.email, email));
+  await startSession(u.id, u.sessionVersion);
+  await audit(u.id, "login.success");
   redirect("/");
 }
 
 export async function logout() {
+  const me = await currentUser();
+  if (me) await audit(me.id, "logout");
   await endSession();
   redirect("/login");
 }
+
+/** Signs this person out on every device, then signs this browser back in. */
+export async function signOutEverywhere() {
+  const me = await requireUser();
+  const [u] = await db.update(users).set({ sessionVersion: sql`${users.sessionVersion} + 1` }).where(eq(users.id, me.id)).returning();
+  await startSession(u.id, u.sessionVersion);
+  await audit(me.id, "sessions.revoked");
+}
+
+const PASSWORD_RULE = "Use at least 10 characters for the password.";
+const strong = (p: string) => p.length >= 10 && p.length <= 200;
 
 export async function setupFirstAdmin(_: unknown, form: FormData) {
   const [{ n }] = await db.select({ n: count() }).from(users);
   if (n > 0) return { error: "Setup is already done. Sign in instead." };
   const parsed = z.object({
-    name: z.string().min(2), email: z.string().email(), password: z.string().min(8),
+    name: z.string().trim().min(2).max(100), email: z.string().trim().email().max(200), password: z.string().min(10).max(200),
   }).safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { error: "Enter your name, a valid email and a password of 8 or more characters." };
+  if (!parsed.success) return { error: "Enter your name, a valid email and a password of 10 or more characters." };
   const [u] = await db.insert(users).values({
-    name: parsed.data.name, email: parsed.data.email.toLowerCase(), passwordHash: await bcrypt.hash(parsed.data.password, 10),
-    role: "admin", faithMode: form.get("faithMode") === "on", title: "Founder",
+    name: parsed.data.name, email: parsed.data.email.toLowerCase(), passwordHash: await bcrypt.hash(parsed.data.password, 12),
+    role: "admin", faithMode: form.get("faithMode") === "on", title: "Founder", color: "#1868DB",
   }).returning();
-  await startSession(u.id);
+  await audit(u.id, "setup.admin_created", u.email);
+  await startSession(u.id, u.sessionVersion);
   redirect("/");
 }
 
@@ -74,12 +130,26 @@ const taskInput = z.object({
   dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable(),
   block: z.enum(["fajr", "dhuhr", "asr", "maghrib", "isha"]).optional().nullable(),
   keyResultId: z.string().uuid().optional().nullable(),
+  projectId: z.string().uuid().optional().nullable(),
+});
+
+const taskPatch = z.object({
+  title: z.string().trim().min(1).max(300).optional(),
+  description: z.string().max(10000).optional().nullable(),
+  assigneeId: z.string().uuid().optional().nullable(),
+  priority: z.enum(["low", "normal", "high", "urgent"]).optional(),
+  dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable(),
+  block: z.enum(["fajr", "dhuhr", "asr", "maghrib", "isha"]).optional().nullable(),
+  keyResultId: z.string().uuid().optional().nullable(),
+  projectId: z.string().uuid().optional().nullable(),
+  status: z.enum(["todo", "doing", "done"]).optional(),
 });
 
 export async function createTask(input: z.input<typeof taskInput>) {
   const me = await requireUser();
   const data = taskInput.parse(input);
   const [t] = await db.insert(tasks).values({ ...data, assigneeId: data.assigneeId ?? me.id, creatorId: me.id }).returning();
+  await db.insert(schema.taskEvents).values({ taskId: t.id, actorId: me.id, field: "created" });
   await notify(t.assigneeId, me.id, `${me.name} assigned you “${t.title}”`, `/tasks/${t.number}`);
   refresh();
   return { number: t.number };
@@ -87,12 +157,17 @@ export async function createTask(input: z.input<typeof taskInput>) {
 
 export async function updateTask(id: string, patch: Partial<z.input<typeof taskInput>> & { status?: "todo" | "doing" | "done" }) {
   const me = await requireUser();
-  const data = taskInput.partial().extend({ status: z.enum(["todo", "doing", "done"]).optional() }).parse(patch);
-  const [before] = await db.select().from(tasks).where(eq(tasks.id, id));
-  if (!before) throw new Error("Task not found");
+  // no defaults here: a field that wasn't sent must stay as it is
+  const data = taskPatch.parse(patch);
+  const before = await taskFor(me, id);
   const values: Partial<typeof tasks.$inferInsert> = { ...data, updatedAt: new Date() };
   if (data.status) values.completedAt = data.status === "done" ? new Date() : null;
   const [t] = await db.update(tasks).set(values).where(eq(tasks.id, id)).returning();
+  // history: one row per field that actually changed
+  const tracked = ["title", "status", "assigneeId", "priority", "dueDate", "block", "keyResultId", "projectId", "description"] as const;
+  const changes = tracked.filter((f) => f in data && (data as Record<string, unknown>)[f] !== undefined && String(before[f] ?? "") !== String(t[f] ?? ""))
+    .map((f) => ({ taskId: id, actorId: me.id, field: f, fromValue: f === "description" ? null : before[f] == null ? null : String(before[f]).slice(0, 300), toValue: f === "description" ? null : t[f] == null ? null : String(t[f]).slice(0, 300) }));
+  if (changes.length) await db.insert(schema.taskEvents).values(changes);
   if (data.assigneeId && data.assigneeId !== before.assigneeId) {
     await notify(data.assigneeId, me.id, `${me.name} assigned you “${t.title}”`, `/tasks/${t.number}`);
   }
@@ -114,6 +189,7 @@ export async function deleteTask(id: string) {
   if (t.creatorId !== me.id && me.role !== "admin") throw new Error("Only the creator or an admin can delete a task");
   await db.delete(comments).where(and(eq(comments.parentType, "task"), eq(comments.parentId, id)));
   await db.delete(tasks).where(eq(tasks.id, id));
+  await audit(me.id, "task.deleted", `BR-${t.number} ${t.title}`);
   refresh();
   redirect("/tasks");
 }
@@ -145,7 +221,12 @@ export async function createRoutine(input: z.input<typeof routineInput>) {
 }
 
 export async function updateRoutine(id: string, patch: { active?: boolean; title?: string; assigneeId?: string; days?: number[]; monthDay?: number | null; block?: Prayer | null; priority?: "low" | "normal" | "high" | "urgent"; keyResultId?: string | null }) {
-  await requireUser();
+  const me = await requireUser();
+  const [r] = await db.select().from(routines).where(eq(routines.id, id));
+  if (!r) return;
+  if (me.role !== "admin" && r.creatorId !== me.id && r.assigneeId !== me.id) deny("Only the creator, the assignee or an admin can change this routine");
+  if (patch.title !== undefined && (!patch.title.trim() || patch.title.length > 300)) deny("Give the routine a title");
+  if (patch.days && patch.days.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) deny("Days must be 0 to 6");
   const values: Partial<typeof routines.$inferInsert> = { ...patch, days: patch.days ? [...new Set(patch.days)].sort().join(",") : undefined };
   await db.update(routines).set(values).where(eq(routines.id, id));
   refresh();
@@ -171,9 +252,15 @@ export async function rollOverdue() {
 
 /* ---------------- checklists ---------------- */
 
+async function itemAccess(me: Me, itemId: string) {
+  const [i] = await db.select({ taskId: checklistItems.taskId }).from(checklistItems).where(eq(checklistItems.id, itemId));
+  if (!i) deny("That step no longer exists");
+  await taskFor(me, i!.taskId);
+}
+
 export async function addChecklistItem(taskId: string, text: string) {
-  await requireUser();
-  const t = text.trim();
+  await taskFor(await requireUser(), taskId);
+  const t = text.trim().slice(0, 500);
   if (!t) return;
   const [{ n }] = await db.select({ n: count() }).from(checklistItems).where(eq(checklistItems.taskId, taskId));
   await db.insert(checklistItems).values({ taskId, text: t.slice(0, 500), position: n });
@@ -181,13 +268,13 @@ export async function addChecklistItem(taskId: string, text: string) {
 }
 
 export async function toggleChecklistItem(id: string, done: boolean) {
-  await requireUser();
+  await itemAccess(await requireUser(), id);
   await db.update(checklistItems).set({ done }).where(eq(checklistItems.id, id));
   refresh();
 }
 
 export async function renameChecklistItem(id: string, text: string) {
-  await requireUser();
+  await itemAccess(await requireUser(), id);
   const t = text.trim();
   if (!t) return;
   await db.update(checklistItems).set({ text: t.slice(0, 500) }).where(eq(checklistItems.id, id));
@@ -195,7 +282,7 @@ export async function renameChecklistItem(id: string, text: string) {
 }
 
 export async function deleteChecklistItem(id: string) {
-  await requireUser();
+  await itemAccess(await requireUser(), id);
   await db.delete(checklistItems).where(eq(checklistItems.id, id));
   refresh();
 }
@@ -210,10 +297,10 @@ async function mentioned(text: string) {
   return team.filter((u) => names.some((n) => u.name.toLowerCase().split(/\s+/).some((p) => p === n || (n.length >= 3 && p.startsWith(n))))).map((u) => u.id);
 }
 
-export async function addComment(parentType: "task" | "request", parentId: string, body: string) {
+export async function addComment(parentType: "task" | "request" | "page", parentId: string, body: string) {
   const me = await requireUser();
-  const text = body.trim();
-  if (!text) return;
+  const text = body.trim().slice(0, 10000);
+  if (!text || !["task", "request", "page"].includes(parentType)) return;
   await db.insert(comments).values({ parentType, parentId, authorId: me.id, body: text });
   const tagged = await mentioned(text);
   if (parentType === "task") {
@@ -222,6 +309,13 @@ export async function addComment(parentType: "task" | "request", parentId: strin
       const href = `/tasks/${t.number}`;
       for (const uid of tagged) await notify(uid, me.id, `${me.name} mentioned you on “${t.title}”`, href);
       for (const uid of new Set([t.assigneeId, t.creatorId])) if (uid && !tagged.includes(uid)) await notify(uid, me.id, `${me.name} commented on “${t.title}”`, href);
+    }
+  } else if (parentType === "page") {
+    const [pg] = await db.select().from(schema.pages).where(eq(schema.pages.id, parentId));
+    if (pg) {
+      const href = `/pages/${pg.number}`;
+      for (const uid of tagged) await notify(uid, me.id, `${me.name} mentioned you on the page “${pg.title}”`, href);
+      if (!tagged.includes(pg.authorId)) await notify(pg.authorId, me.id, `${me.name} commented on your page “${pg.title}”`, href);
     }
   } else {
     const [r] = await db.select().from(requests).where(eq(requests.id, parentId));
@@ -242,7 +336,7 @@ export async function addComment(parentType: "task" | "request", parentId: strin
 
 export async function editComment(id: string, body: string) {
   const me = await requireUser();
-  const text = body.trim();
+  const text = body.trim().slice(0, 10000);
   if (!text) return;
   const [c] = await db.select().from(comments).where(eq(comments.id, id));
   if (!c || c.authorId !== me.id) throw new Error("You can only edit your own comments");
@@ -284,7 +378,10 @@ export async function createRequest(input: z.input<typeof requestInput>) {
 
 export async function setRequestStatus(id: string, status: "open" | "answered" | "closed") {
   const me = await requireUser();
-  const [r] = await db.update(requests).set({ status, updatedAt: new Date() }).where(eq(requests.id, id)).returning();
+  const [cur] = await db.select().from(requests).where(eq(requests.id, id));
+  if (!cur) return;
+  if (me.role !== "admin" && cur.fromId !== me.id && cur.toId !== me.id) deny("Only the people on this request or an admin can change its status");
+  const [r] = await db.update(requests).set({ status: z.enum(["open", "answered", "closed"]).parse(status), updatedAt: new Date() }).where(eq(requests.id, id)).returning();
   if (r && status === "closed") await notify(me.id === r.fromId ? r.toId : r.fromId, me.id, `${me.name} closed “${r.title}”`, `/requests/${r.number}`);
   refresh();
 }
@@ -294,7 +391,7 @@ export async function updateRequest(id: string, patch: { title?: string; body?: 
   const [r] = await db.select().from(requests).where(eq(requests.id, id));
   if (!r) return;
   if (r.fromId !== me.id && me.role !== "admin") throw new Error("Only the person who raised it or an admin can edit this");
-  const d = requestInput.partial().parse(patch);
+  const d = requestInput.extend({ priority: z.enum(["low", "normal", "high", "urgent"]).optional() }).partial().parse(patch);
   if (d.title !== undefined && !d.title) throw new Error("A request needs a title");
   await db.update(requests).set({ ...d, updatedAt: new Date() }).where(eq(requests.id, id));
   if (d.toId && d.toId !== r.toId) await notify(d.toId, me.id, `${me.name} sent you “${d.title ?? r.title}”`, `/requests/${r.number}`);
@@ -308,6 +405,7 @@ export async function deleteRequest(id: string) {
   if (r.fromId !== me.id && me.role !== "admin") throw new Error("Only the person who raised it or an admin can delete this");
   await db.delete(comments).where(and(eq(comments.parentType, "request"), eq(comments.parentId, id)));
   await db.delete(requests).where(eq(requests.id, id));
+  await audit(me.id, "request.deleted", `RQ-${r.number} ${r.title}`);
   refresh();
   redirect("/requests");
 }
@@ -317,6 +415,7 @@ export async function requestToTask(id: string) {
   const me = await requireUser();
   const [r] = await db.select().from(requests).where(eq(requests.id, id));
   if (!r) return;
+  if (me.role !== "admin" && r.fromId !== me.id && r.toId !== me.id) deny("Only the people on this request or an admin can turn it into a task");
   const [t] = await db.insert(tasks).values({
     title: r.title, description: r.body, assigneeId: r.toId, creatorId: me.id, priority: r.priority, keyResultId: r.keyResultId, dueDate: r.dueDate,
   }).returning();
@@ -353,18 +452,22 @@ export async function closeDay(input: { wentWell?: string; improve?: string; gra
 
 /* ---------------- OKRs ---------------- */
 
-export async function createObjective(input: { title: string; description?: string; quarter: string; ownerId?: string }) {
+export async function createObjective(input: { title: string; description?: string; quarter: string; ownerId?: string; parentId?: string | null }) {
   const me = await requireUser();
-  const title = input.title.trim();
-  if (!title) throw new Error("Give the objective a title");
-  const [o] = await db.insert(objectives).values({ title, description: input.description?.trim() || null, quarter: input.quarter, ownerId: input.ownerId ?? me.id }).returning();
+  const d = z.object({ title: z.string().trim().min(1).max(300), description: z.string().max(5000).optional(), quarter: z.string().regex(/^\d{4}-Q[1-4]$/), ownerId: z.string().uuid().optional(), parentId: z.string().uuid().nullable().optional() }).parse(input);
+  const [o] = await db.insert(objectives).values({ title: d.title, description: d.description?.trim() || null, quarter: d.quarter, ownerId: d.ownerId ?? me.id, parentId: d.parentId ?? null }).returning();
   refresh();
   return { id: o.id };
 }
 
-export async function updateObjective(id: string, patch: { title?: string; description?: string | null; ownerId?: string; archived?: boolean }) {
-  await requireUser();
-  await db.update(objectives).set(patch).where(eq(objectives.id, id));
+export async function updateObjective(id: string, patch: { title?: string; description?: string | null; ownerId?: string; archived?: boolean; parentId?: string | null }) {
+  const me = await requireUser();
+  const [o] = await db.select().from(objectives).where(eq(objectives.id, id));
+  if (!o) return;
+  if (me.role !== "admin" && o.ownerId !== me.id) deny("Only the objective's owner or an admin can change it");
+  const d = z.object({ title: z.string().trim().min(1).max(300).optional(), description: z.string().max(5000).nullable().optional(), ownerId: z.string().uuid().optional(), archived: z.boolean().optional(), parentId: z.string().uuid().nullable().optional() }).parse(patch);
+  if (d.parentId === id) deny("An objective can't support itself");
+  await db.update(objectives).set(d).where(eq(objectives.id, id));
   refresh();
 }
 
@@ -390,25 +493,31 @@ const krInput = z.object({
 export async function createKeyResult(input: z.input<typeof krInput>) {
   const me = await requireUser();
   const d = krInput.parse(input);
+  const [o] = await db.select({ ownerId: objectives.ownerId }).from(objectives).where(eq(objectives.id, d.objectiveId));
+  if (!o) deny("That objective no longer exists");
+  if (me.role !== "admin" && o!.ownerId !== me.id) deny("Only the objective's owner or an admin can add key results");
   await db.insert(keyResults).values({ ...d, ownerId: d.ownerId ?? me.id, currentValue: d.startValue });
   refresh();
 }
 
 export async function updateKeyResult(id: string, patch: { title?: string; ownerId?: string; startValue?: number; targetValue?: number; unit?: string | null }) {
-  await requireUser();
+  await krFor(await requireUser(), id);
   if (patch.title !== undefined && !patch.title.trim()) throw new Error("A key result needs a title");
   await db.update(keyResults).set({ ...patch, title: patch.title?.trim() }).where(eq(keyResults.id, id));
   refresh();
 }
 
 export async function deleteKeyResult(id: string) {
-  await requireUser();
+  await krFor(await requireUser(), id);
   await db.delete(keyResults).where(eq(keyResults.id, id));
   refresh();
 }
 
 export async function checkInKeyResult(id: string, value: number, confidence: number, note?: string) {
   const me = await requireUser();
+  await krFor(me, id);
+  if (!Number.isFinite(value) || !Number.isInteger(confidence) || confidence < 1 || confidence > 10) deny("Enter a number and a confidence from 1 to 10");
+  note = note?.slice(0, 2000);
   await db.insert(krCheckins).values({ keyResultId: id, userId: me.id, value, confidence, note: note?.trim() || null });
   await db.update(keyResults).set({ currentValue: value, confidence }).where(eq(keyResults.id, id));
   refresh();
@@ -419,8 +528,8 @@ export async function checkInKeyResult(id: string, value: number, confidence: nu
 const memberInput = z.object({
   name: z.string().trim().min(2),
   email: z.string().trim().email(),
-  password: z.string().min(8),
-  title: z.string().optional().nullable(),
+  password: z.string().min(10).max(200),
+  title: z.string().max(100).optional().nullable(),
   role: z.enum(["admin", "member"]).default("member"),
   faithMode: z.boolean().default(false),
   city: z.string().default("Hyderabad"),
@@ -434,10 +543,11 @@ export async function addMember(input: z.input<typeof memberInput>) {
   const email = d.email.toLowerCase();
   const [exists] = await db.select({ id: users.id }).from(users).where(eq(users.email, email));
   if (exists) return { error: "Someone with that email is already on the team." };
+  await audit((await currentUser())?.id ?? null, "member.added", `${email} as ${d.role}`);
   await db.insert(users).values({
     name: d.name, email, title: d.title || null, role: d.role, faithMode: d.faithMode, city: d.city, ...place,
-    passwordHash: await bcrypt.hash(d.password, 10),
-    color: ["#1C4A32", "#2F5D8A", "#8A4B2F", "#5B3F8A", "#2F7A74", "#8A2F55"][Math.floor(Math.random() * 6)],
+    passwordHash: await bcrypt.hash(d.password, 12),
+    color: ["#1868DB", "#216E4E", "#803FA5", "#AE2E24", "#206A83", "#9E4C00", "#5B7F24"][Math.floor(Math.random() * 7)],
   });
   refresh();
   return { ok: true };
@@ -453,9 +563,10 @@ export async function updateMember(id: string, patch: { faithMode?: boolean; rol
 }
 
 export async function resetPassword(id: string, password: string) {
-  await requireAdmin();
-  if (password.length < 8) return { error: "Use 8 or more characters." };
-  await db.update(users).set({ passwordHash: await bcrypt.hash(password, 10) }).where(eq(users.id, id));
+  const me = await requireAdmin();
+  if (!strong(password)) return { error: PASSWORD_RULE };
+  await db.update(users).set({ passwordHash: await bcrypt.hash(password, 12), sessionVersion: sql`${users.sessionVersion} + 1` }).where(eq(users.id, id));
+  await audit(me.id, "member.password_reset", id);
   return { ok: true };
 }
 
@@ -466,17 +577,167 @@ export async function updateProfile(input: { city?: string; madhab?: "hanafi" | 
   if (input.city && CITIES[input.city]) Object.assign(patch, { city: input.city, ...CITIES[input.city] });
   if (input.madhab) patch.madhab = input.madhab;
   if (input.password) {
-    if (input.password.length < 8) return { error: "Use 8 or more characters for the password." };
-    patch.passwordHash = await bcrypt.hash(input.password, 10);
+    if (!strong(input.password)) return { error: PASSWORD_RULE };
+    patch.passwordHash = await bcrypt.hash(input.password, 12);
+    patch.sessionVersion = me.sessionVersion + 1; // sign out other devices
   }
+  if (input.name !== undefined && (input.name.trim().length < 2 || input.name.length > 100)) return { error: "Enter your full name." };
   await db.update(users).set(patch).where(eq(users.id, me.id));
+  if (input.password) { await startSession(me.id, me.sessionVersion + 1); await audit(me.id, "password.changed"); }
   refresh();
   return { ok: true };
 }
 
+/* ---------------- pages ---------------- */
+
+const MAX_DOC = 600_000; // bytes of JSON per page
+
+export async function createPage(input: { parentId?: string | null; template?: string; projectId?: string | null; objectiveId?: string | null }) {
+  const me = await requireUser();
+  const t = TEMPLATES[(input.template ?? "blank") as TemplateKey] ?? TEMPLATES.blank;
+  if (input.parentId) {
+    const [parent] = await db.select({ id: schema.pages.id }).from(schema.pages).where(eq(schema.pages.id, input.parentId));
+    if (!parent) deny("That parent page no longer exists");
+  }
+  const [pg] = await db.insert(schema.pages).values({
+    title: t.title, content: t.content, parentId: input.parentId ?? null, projectId: input.projectId ?? null, objectiveId: input.objectiveId ?? null,
+    authorId: me.id, updatedById: me.id,
+  }).returning();
+  refresh();
+  return { number: pg.number };
+}
+
+export async function savePage(id: string, input: { title: string; content: unknown; text: string; emoji?: string | null }) {
+  const me = await requireUser();
+  const title = (input.title ?? "").trim().slice(0, 255) || "Untitled";
+  const json = JSON.stringify(input.content ?? null);
+  if (json.length > MAX_DOC) deny("This page is too large to save. Split it into child pages.");
+  const content = JSON.parse(json); // drop anything that isn't plain data
+  if (content && content.type !== "doc") deny("That isn't page content");
+  const [before] = await db.select().from(schema.pages).where(eq(schema.pages.id, id));
+  if (!before) deny("That page no longer exists");
+  // keep the previous state as a version, so any edit can be undone
+  await db.insert(schema.pageVersions).values({ pageId: id, title: before!.title, content: before!.content, authorId: before!.updatedById });
+  await db.update(schema.pages).set({
+    title, content, text: (input.text ?? "").slice(0, 200_000), emoji: input.emoji?.slice(0, 8) ?? before!.emoji, updatedById: me.id, updatedAt: new Date(),
+  }).where(eq(schema.pages.id, id));
+  refresh();
+}
+
+export async function updatePageMeta(id: string, patch: { parentId?: string | null; projectId?: string | null; objectiveId?: string | null }) {
+  await requireUser();
+  if (patch.parentId) {
+    // refuse moves that would put a page inside its own subtree
+    let cur: string | null = patch.parentId;
+    for (let i = 0; cur && i < 50; i++) {
+      if (cur === id) deny("A page can't be moved under itself");
+      const [row] = await db.select({ parentId: schema.pages.parentId }).from(schema.pages).where(eq(schema.pages.id, cur));
+      cur = row?.parentId ?? null;
+    }
+  }
+  await db.update(schema.pages).set({ ...patch, updatedAt: new Date() }).where(eq(schema.pages.id, id));
+  refresh();
+}
+
+export async function restorePageVersion(versionId: string) {
+  const me = await requireUser();
+  const [v] = await db.select().from(schema.pageVersions).where(eq(schema.pageVersions.id, versionId));
+  if (!v) deny("That version no longer exists");
+  const [cur] = await db.select().from(schema.pages).where(eq(schema.pages.id, v!.pageId));
+  await db.insert(schema.pageVersions).values({ pageId: cur.id, title: cur.title, content: cur.content, authorId: cur.updatedById });
+  await db.update(schema.pages).set({ title: v!.title, content: v!.content, updatedById: me.id, updatedAt: new Date() }).where(eq(schema.pages.id, cur.id));
+  refresh();
+}
+
+export async function archivePage(id: string, archived = true) {
+  const me = await requireUser();
+  const [pg] = await db.select().from(schema.pages).where(eq(schema.pages.id, id));
+  if (!pg) return;
+  if (me.role !== "admin" && pg.authorId !== me.id) deny("Only the page's author or an admin can archive it");
+  await db.update(schema.pages).set({ archived }).where(eq(schema.pages.id, id));
+  // children move up to the archived page's parent so they stay reachable
+  if (archived) await db.update(schema.pages).set({ parentId: pg.parentId }).where(eq(schema.pages.parentId, id));
+  await audit(me.id, archived ? "page.archived" : "page.restored", `${pg.number} ${pg.title}`);
+  refresh();
+  if (archived) redirect("/pages");
+}
+
+/* ---------------- projects ---------------- */
+
+const projectInput = z.object({
+  name: z.string().trim().min(1).max(120),
+  description: z.string().max(5000).optional().nullable(),
+  leadId: z.string().uuid(),
+  color: z.string().regex(/^#[0-9A-Fa-f]{6}$/).default("#1868DB"),
+  status: z.enum(["active", "paused", "done"]).default("active"),
+  targetDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable(),
+});
+
+export async function createProject(input: z.input<typeof projectInput>) {
+  const me = await requireUser();
+  const d = projectInput.parse(input);
+  const [p] = await db.insert(schema.projects).values(d).returning();
+  await notify(d.leadId, me.id, `${me.name} made you lead of the project “${p.name}”`, `/projects/${p.id}`);
+  refresh();
+  return { id: p.id };
+}
+
+export async function updateProject(id: string, patch: Partial<z.input<typeof projectInput>> & { archived?: boolean }) {
+  const me = await requireUser();
+  const [p] = await db.select().from(schema.projects).where(eq(schema.projects.id, id));
+  if (!p) return;
+  if (me.role !== "admin" && p.leadId !== me.id) deny("Only the project lead or an admin can change this project");
+  const d = projectInput.extend({ color: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional(), status: z.enum(["active", "paused", "done"]).optional() }).partial().extend({ archived: z.boolean().optional() }).parse(patch);
+  await db.update(schema.projects).set(d).where(eq(schema.projects.id, id));
+  if (d.archived !== undefined) await audit(me.id, d.archived ? "project.archived" : "project.restored", p.name);
+  refresh();
+}
+
+/* ---------------- attachments ---------------- */
+
+const BLOB_HOST = /^[a-z0-9]+\.(private|public)\.blob\.vercel-storage\.com$/;
+
+async function canAttach(me: Me, parentType: string, parentId: string) {
+  if (parentType === "task") await taskFor(me, parentId);
+  else if (parentType === "request") {
+    const [r] = await db.select().from(requests).where(eq(requests.id, parentId));
+    if (!r) deny("That request no longer exists");
+    if (me.role !== "admin" && r!.fromId !== me.id && r!.toId !== me.id) deny("Only the people on this request can attach files");
+  } else if (parentType === "page") {
+    const [pg] = await db.select({ id: schema.pages.id }).from(schema.pages).where(eq(schema.pages.id, parentId));
+    if (!pg) deny("That page no longer exists");
+  } else deny("Files can be attached to tasks, requests and pages");
+}
+
+export async function addAttachment(input: { parentType: "task" | "request" | "page"; parentId: string; url: string; pathname: string; name: string; contentType?: string; size: number }) {
+  const me = await requireUser();
+  await canAttach(me, input.parentType, input.parentId);
+  const u = new URL(input.url);
+  // only files this app uploaded into its own folder for this item
+  if (u.protocol !== "https:" || !BLOB_HOST.test(u.hostname) || !input.pathname.startsWith(`niyyah/${input.parentType}/${input.parentId}/`)) deny("That file didn't come from this app's storage");
+  await db.insert(schema.attachments).values({
+    parentType: input.parentType, parentId: input.parentId, url: input.url, pathname: input.pathname.slice(0, 500),
+    name: input.name.slice(0, 255), contentType: input.contentType?.slice(0, 120) ?? null, size: Math.max(0, Math.floor(input.size)), uploaderId: me.id,
+  });
+  refresh();
+}
+
+export async function deleteAttachment(id: string) {
+  const me = await requireUser();
+  const [a] = await db.select().from(schema.attachments).where(eq(schema.attachments.id, id));
+  if (!a) return;
+  if (me.role !== "admin" && a.uploaderId !== me.id) deny("Only the person who uploaded it or an admin can remove this file");
+  await db.delete(schema.attachments).where(eq(schema.attachments.id, id));
+  after(async () => { try { await delBlob(a.url); } catch {} });
+  await audit(me.id, "attachment.deleted", a.name);
+  refresh();
+}
+
 /* ---------------- notifications ---------------- */
 
-const subInput = z.object({ endpoint: z.string().url(), keys: z.object({ p256dh: z.string().min(10), auth: z.string().min(5) }) });
+/** Only real browser push services, so the server never sends requests to an address someone made up. */
+const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^updates\.push\.services\.mozilla\.com$/, /^web\.push\.apple\.com$/, /\.notify\.windows\.com$/, /^push\.services\.mozilla\.com$/];
+const subInput = z.object({ endpoint: z.string().url().max(1000).refine((u) => { try { const x = new URL(u); return x.protocol === "https:" && PUSH_HOSTS.some((h) => h.test(x.hostname)); } catch { return false; } }, "Not a browser push service"), keys: z.object({ p256dh: z.string().min(10), auth: z.string().min(5) }) });
 
 export async function savePushSubscription(sub: unknown, userAgent?: string) {
   const me = await requireUser();

@@ -6,25 +6,41 @@ import { useEffect, useState } from "react";
 import clsx from "clsx";
 import { Command } from "cmdk";
 import {
-  Sun, ListChecks, CalendarCheck, MessagesSquare, Target, Users, Inbox, Settings, Plus, Search, LogOut, CircleDot, MessageSquareMore, LifeBuoy,
+  Sun, ListChecks, CalendarCheck, CalendarDays, MessagesSquare, Target, Users, Inbox, Settings, Plus, Search, LogOut,
+  CircleDot, MessageSquareMore, LifeBuoy, FileText, FolderKanban, Bell, ChevronDown, Menu as MenuIcon, X,
 } from "lucide-react";
-import { Avatar, Modal, compose } from "./ui";
+import { Avatar, Menu, MenuItem, Modal, compose } from "./ui";
 import { Composer } from "./composer";
 import { logout } from "@/lib/actions";
-import type { Member, KrOption } from "@/lib/queries";
+import type { Member, KrOption, ProjectOption } from "@/lib/queries";
 
 type Me = { id: string; name: string; color: string; role: string; faithMode: boolean; today: string };
 type NextPrayer = { name: string; at: string }[];
+type Item = { href: string; label: string; icon: typeof Sun; key?: string; count?: "inbox" | "requests" };
 
-const NAV = [
-  { href: "/", label: "Today", icon: Sun, key: "d" },
-  { href: "/tasks", label: "Tasks", icon: ListChecks, key: "t" },
-  { href: "/requests", label: "Requests", icon: MessagesSquare, key: "r" },
-  { href: "/okrs", label: "OKRs", icon: Target, key: "o" },
-  { href: "/review", label: "Weekly review", icon: CalendarCheck, key: "w" },
-  { href: "/team", label: "Team", icon: Users, key: "m" },
-  { href: "/inbox", label: "Inbox", icon: Inbox, key: "i" },
+const SECTIONS: { title?: string; items: Item[] }[] = [
+  { items: [
+    { href: "/", label: "Today", icon: Sun, key: "d" },
+    { href: "/inbox", label: "Inbox", icon: Inbox, key: "i", count: "inbox" },
+    { href: "/requests", label: "Requests", icon: MessagesSquare, key: "r", count: "requests" },
+  ] },
+  { title: "Work", items: [
+    { href: "/tasks", label: "Tasks", icon: ListChecks, key: "t" },
+    { href: "/projects", label: "Projects", icon: FolderKanban, key: "p" },
+    { href: "/calendar", label: "Calendar", icon: CalendarDays, key: "c" },
+  ] },
+  { title: "Goals", items: [
+    { href: "/okrs", label: "OKRs", icon: Target, key: "o" },
+    { href: "/review", label: "Weekly review", icon: CalendarCheck, key: "w" },
+  ] },
+  { title: "Knowledge", items: [
+    { href: "/pages", label: "Pages", icon: FileText, key: "g" },
+  ] },
+  { title: "People", items: [
+    { href: "/team", label: "Team", icon: Users, key: "m" },
+  ] },
 ];
+const ALL = SECTIONS.flatMap((s) => s.items);
 
 function useNextPrayer(list: NextPrayer) {
   const [now, setNow] = useState<number | null>(null);
@@ -32,23 +48,20 @@ function useNextPrayer(list: NextPrayer) {
   if (!now || !list.length) return null;
   const next = list.find((p) => new Date(p.at).getTime() > now);
   if (!next) return null;
-  const mins = Math.round((new Date(next.at).getTime() - now) / 60000);
-  return { name: next.name, mins, at: new Date(next.at) };
+  return { name: next.name, mins: Math.round((new Date(next.at).getTime() - now) / 60000) };
 }
+const inText = (m: number) => (m < 60 ? `in ${m} min` : `in ${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ""}`);
 
-function inText(mins: number) {
-  if (mins < 60) return `in ${mins} min`;
-  const h = Math.floor(mins / 60), m = mins % 60;
-  return m ? `in ${h}h ${m}m` : `in ${h}h`;
-}
-
-export function AppShell({ me, team, krs, counts, prayers, tz, children }: {
-  me: Me; team: Member[]; krs: KrOption[]; counts: { inbox: number; requests: number }; prayers: NextPrayer; tz: string; children: React.ReactNode;
+export function AppShell({ me, team, krs, projects, counts, prayers, children }: {
+  me: Me; team: Member[]; krs: KrOption[]; projects: ProjectOption[]; counts: { inbox: number; requests: number }; prayers: NextPrayer; tz: string; children: React.ReactNode;
 }) {
   const path = usePathname();
   const router = useRouter();
   const [palette, setPalette] = useState(false);
+  const [drawer, setDrawer] = useState(false);
   const next = useNextPrayer(prayers);
+
+  useEffect(() => setDrawer(false), [path]);
 
   useEffect(() => {
     let g = false;
@@ -58,13 +71,12 @@ export function AppShell({ me, team, krs, counts, prayers, tz, children }: {
       const typing = el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName);
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        if (document.querySelector("[role=dialog]:not([aria-label='Command menu'])")) return;
+        if (document.querySelector("[role=dialog]:not([aria-label='Search'])")) return;
         setPalette((p) => !p); return;
       }
-      if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (document.querySelector("[role=dialog]")) return;
+      if (typing || e.metaKey || e.ctrlKey || e.altKey || document.querySelector("[role=dialog]")) return;
       if (g) {
-        const hit = NAV.find((n) => n.key === e.key.toLowerCase());
+        const hit = ALL.find((n) => n.key === e.key.toLowerCase());
         g = false;
         if (hit) { e.preventDefault(); router.push(hit.href); }
         return;
@@ -75,14 +87,15 @@ export function AppShell({ me, team, krs, counts, prayers, tz, children }: {
       if (e.key === "/") { e.preventDefault(); setPalette(true); }
     };
     window.addEventListener("keydown", onKey);
-    // Live updates: check a small fingerprint every few seconds and refresh only when something changed.
+    // Live updates: compare a small fingerprint every few seconds; refresh only when something changed.
     let last: string | null = null;
     let busy = false;
     const check = async () => {
-      if (busy || document.visibilityState !== "visible" || document.querySelector("[role=dialog]")) return;
+      if (busy || document.visibilityState !== "visible" || document.querySelector("[role=dialog]") || document.querySelector(".ProseMirror:focus")) return;
       busy = true;
       try {
         const r = await fetch("/api/pulse", { cache: "no-store" });
+        if (r.status === 401) { location.href = "/login"; return; }
         const { v } = await r.json();
         if (last !== null && v !== last) router.refresh();
         last = v;
@@ -96,77 +109,135 @@ export function AppShell({ me, team, krs, counts, prayers, tz, children }: {
   }, [router]);
 
   const active = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
-  const badge = (href: string) => (href === "/inbox" ? counts.inbox : href === "/requests" ? counts.requests : 0);
+  const count = (k?: Item["count"]) => (k ? counts[k] : 0);
 
-  return (
-    <div className="min-h-dvh md:grid md:grid-cols-[232px_1fr]">
-      <aside className="sticky top-0 hidden h-dvh flex-col border-r border-line bg-paper px-3 py-4 md:flex">
-        <Link href="/" className="mb-5 flex items-center gap-2 px-2">
-          <svg width="26" height="26" viewBox="0 0 64 64" aria-hidden><rect width="64" height="64" rx="14" fill="#1C4A32" /><path d="M12 42a20 20 0 0 1 40 0" fill="none" stroke="#F6ECD8" strokeWidth="4" strokeLinecap="round" /><circle cx="40" cy="26" r="5" fill="#C08A2E" /></svg>
-          <span className="font-display text-[19px] font-semibold tracking-tight">Niyyah</span>
-        </Link>
-
-        <button onClick={() => setPalette(true)} className="mb-2 flex h-8 items-center gap-2 rounded-md border border-line bg-surface px-2.5 text-ink-3 hover:border-[#C6D0C9]">
-          <Search size={14} /> <span className="flex-1 text-left">Search or jump</span> <kbd>⌘K</kbd>
-        </button>
-        <button onClick={() => compose({ kind: "task" })} className="btn btn-primary mb-4 w-full justify-center">
-          <Plus size={15} /> New task <kbd className="ml-auto border-white/30 bg-white/10 text-white/80">C</kbd>
-        </button>
-
-        <nav className="space-y-0.5" aria-label="Main">
-          {NAV.map(({ href, label, icon: Icon }) => (
+  const sidebar = (
+    <nav aria-label="Main" className="flex h-full flex-col overflow-y-auto px-2 py-3">
+      {SECTIONS.map((s, i) => (
+        <div key={i} className={i ? "mt-4" : ""}>
+          {s.title && <p className="mb-1 px-3 text-xs font-semibold text-ink-3">{s.title}</p>}
+          {s.items.map(({ href, label, icon: Icon, count: c }) => (
             <Link key={href} href={href} aria-current={active(href) ? "page" : undefined}
-              className={clsx("flex h-8 items-center gap-2.5 rounded-md px-2.5 transition-colors", active(href) ? "bg-surface font-medium text-ink shadow-[0_0_0_1px_var(--color-line)]" : "text-ink-2 hover:bg-line-2")}>
-              <Icon size={16} className={active(href) ? "text-forest" : "text-ink-3"} />
+              className={clsx("relative flex h-8 items-center gap-3 rounded-sm px-3 transition-colors",
+                active(href) ? "bg-sage font-medium text-forest" : "text-ink-2 hover:bg-line-2 hover:text-ink")}>
+              {active(href) && <span className="absolute inset-y-1.5 left-0 w-0.5 rounded bg-forest" aria-hidden />}
+              <Icon size={16} />
               <span className="flex-1">{label}</span>
-              {badge(href) > 0 && <span className="min-w-5 rounded-full bg-forest px-1.5 text-center text-[11px] font-semibold leading-5 text-white">{badge(href)}</span>}
+              {count(c) > 0 && <span className="min-w-5 rounded-full bg-forest px-1.5 text-center text-[11px] font-bold leading-4 text-white">{count(c)}</span>}
             </Link>
           ))}
-        </nav>
+        </div>
+      ))}
+      <div className="mt-auto pt-4">
+        {me.faithMode && next && (
+          <div className={clsx("mx-1 rounded-md px-3 py-2.5", next.mins <= 15 ? "bg-dawn-soft" : "bg-paper")}>
+            <p className="text-xs text-ink-3">Next salah</p>
+            <p className="font-medium">{next.name} <span className="font-normal text-ink-2">{inText(next.mins)}</span></p>
+            {next.mins <= 15 && <p className="mt-0.5 text-xs text-warn-text">Time to wrap up what you're on.</p>}
+          </div>
+        )}
+      </div>
+    </nav>
+  );
 
-        <div className="mt-auto space-y-3">
-          {me.faithMode && next && (
-            <div className={clsx("rounded-md border px-3 py-2.5", next.mins <= 15 ? "border-dawn/40 bg-dawn-soft" : "border-line bg-surface")}>
-              <p className="text-xs text-ink-3">Next salah</p>
-              <p className="font-medium">{next.name} <span className="font-normal text-ink-2">{inText(next.mins)}</span></p>
-              {next.mins <= 15 && <p className="mt-0.5 text-xs text-ink-2">Time to wrap up what you're on.</p>}
-            </div>
-          )}
-          <div className="flex items-center gap-2 px-1">
-            <Avatar user={me} size={26} />
-            <div className="min-w-0 flex-1 leading-tight">
-              <p className="truncate font-medium">{me.name}</p>
+  return (
+    <div className="flex min-h-dvh flex-col">
+      {/* Top navigation */}
+      <header className="sticky top-0 z-40 flex h-12 flex-none items-center gap-2 border-b border-line bg-surface px-2 md:px-3">
+        <button className="btn btn-quiet h-8 w-8 px-0 md:hidden" aria-label="Open menu" onClick={() => setDrawer(true)}><MenuIcon size={18} /></button>
+        <Link href="/" className="flex items-center gap-2 rounded-sm px-1.5 py-1 hover:bg-line-2" aria-label="Niyyah home">
+          <Logo />
+          <span className="hidden text-[15px] font-semibold sm:inline">Niyyah</span>
+        </Link>
+        <div className="flex flex-1 justify-center px-2">
+          <button onClick={() => setPalette(true)} className="flex h-8 w-full max-w-[560px] items-center gap-2 rounded-sm border border-input bg-surface px-2.5 text-ink-3 hover:bg-paper">
+            <Search size={15} /><span className="flex-1 truncate text-left">Search tasks, pages, requests</span><kbd className="hidden sm:inline-grid">⌘K</kbd>
+          </button>
+        </div>
+        <Menu label="Create" trigger={({ toggle, open }) => (
+          <div className="flex">
+            <button className="btn btn-primary rounded-r-none pr-2.5" onClick={() => compose({ kind: "task" })}><Plus size={16} /><span className="hidden sm:inline">Create</span></button>
+            <button className="btn btn-primary rounded-l-none border-l border-white/25 px-1.5" aria-label="More create options" aria-expanded={open} onClick={toggle}><ChevronDown size={15} /></button>
+          </div>
+        )}>
+          {(close) => <>
+            <MenuItem onClick={() => { close(); compose({ kind: "task" }); }}><CircleDot size={15} className="text-ink-3" /> Task <kbd className="ml-auto">C</kbd></MenuItem>
+            <MenuItem onClick={() => { close(); compose({ kind: "request", defaults: { reqType: "update" } }); }}><MessageSquareMore size={15} className="text-ink-3" /> Ask for an update <kbd className="ml-auto">U</kbd></MenuItem>
+            <MenuItem onClick={() => { close(); compose({ kind: "request", defaults: { reqType: "ticket" } }); }}><LifeBuoy size={15} className="text-ink-3" /> Ticket</MenuItem>
+            <MenuItem href="/pages/new" onClick={close}><FileText size={15} className="text-ink-3" /> Page</MenuItem>
+            <MenuItem href="/projects?new=1" onClick={close}><FolderKanban size={15} className="text-ink-3" /> Project</MenuItem>
+            <MenuItem href="/okrs?new=1" onClick={close}><Target size={15} className="text-ink-3" /> Objective</MenuItem>
+          </>}
+        </Menu>
+        <Link href="/inbox" className="btn btn-quiet relative h-8 w-8 px-0" aria-label={`Notifications${counts.inbox ? `, ${counts.inbox} new` : ""}`}>
+          <Bell size={18} />
+          {counts.inbox > 0 && <span className="absolute right-0.5 top-0.5 min-w-4 rounded-full bg-urgent px-1 text-[10px] font-bold leading-4 text-white">{counts.inbox > 9 ? "9+" : counts.inbox}</span>}
+        </Link>
+        <Menu label="Your profile" trigger={({ toggle, open }) => (
+          <button onClick={toggle} aria-expanded={open} aria-label="Your profile and settings" className="rounded-full p-0.5 hover:bg-line-2"><Avatar user={me} size={28} /></button>
+        )}>
+          {() => <>
+            <div className="border-b border-line px-3 pb-2 pt-1">
+              <p className="font-medium">{me.name}</p>
               <p className="text-xs text-ink-3">{me.role === "admin" ? "Admin" : "Member"}</p>
             </div>
-            <Link href="/settings" className="btn btn-quiet h-7 px-1.5" aria-label="Settings"><Settings size={15} /></Link>
-            <form action={logout}><button className="btn btn-quiet h-7 px-1.5" aria-label="Sign out"><LogOut size={15} /></button></form>
+            <MenuItem href="/settings"><Settings size={15} className="text-ink-3" /> Settings</MenuItem>
+            <form action={logout}><MenuItem><LogOut size={15} className="text-ink-3" /> Sign out</MenuItem></form>
+          </>}
+        </Menu>
+      </header>
+
+      <div className="flex flex-1">
+        <aside className="sticky top-12 hidden h-[calc(100dvh-48px)] w-60 flex-none border-r border-line bg-surface md:block">{sidebar}</aside>
+        <main className="min-w-0 flex-1 overflow-x-clip pb-24 md:pb-0">{children}</main>
+      </div>
+
+      {/* Mobile drawer */}
+      {drawer && (
+        <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-label="Menu">
+          <div className="absolute inset-0 bg-[#050C1F75]" onClick={() => setDrawer(false)} />
+          <div className="sheet absolute inset-y-0 left-0 w-72 bg-surface shadow-[var(--shadow-overlay)]">
+            <div className="flex h-12 items-center justify-between border-b border-line px-3">
+              <span className="flex items-center gap-2 font-semibold"><Logo /> Niyyah</span>
+              <button className="btn btn-quiet h-8 w-8 px-0" aria-label="Close menu" onClick={() => setDrawer(false)}><X size={18} /></button>
+            </div>
+            <div className="h-[calc(100%-48px)]">{sidebar}</div>
           </div>
         </div>
-      </aside>
+      )}
 
-      <main className="min-w-0 overflow-x-clip pb-24 md:pb-0">{children}</main>
-
-      {/* Mobile bar */}
-      <nav className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-line bg-surface/95 px-2 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" aria-label="Main">
-        {NAV.slice(0, 2).map(({ href, label, icon: Icon }) => (
+      {/* Mobile bottom bar */}
+      <nav className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-line bg-surface px-2 pb-[env(safe-area-inset-bottom)] md:hidden" aria-label="Quick">
+        {[ALL[0], ALL[3]].map(({ href, label, icon: Icon }) => (
           <Link key={href} href={href} className={clsx("flex flex-col items-center gap-0.5 px-3 py-2 text-[11px]", active(href) ? "text-forest" : "text-ink-3")}><Icon size={20} />{label}</Link>
         ))}
-        <button onClick={() => compose({ kind: "task" })} className="-mt-6 grid h-12 w-12 place-items-center rounded-full bg-forest text-white shadow-lg" aria-label="New task"><Plus size={22} /></button>
-        {[NAV[2], NAV[6]].map(({ href, label, icon: Icon }) => (
+        <button onClick={() => compose({ kind: "task" })} className="-mt-6 grid h-12 w-12 place-items-center rounded-full bg-forest text-white shadow-[var(--shadow-overlay)]" aria-label="New task"><Plus size={22} /></button>
+        {[ALL[2], ALL[8]].map(({ href, label, icon: Icon, count: c }) => (
           <Link key={href} href={href} className={clsx("relative flex flex-col items-center gap-0.5 px-3 py-2 text-[11px]", active(href) ? "text-forest" : "text-ink-3")}>
             <Icon size={20} />{label}
-            {badge(href) > 0 && <span className="absolute right-2 top-1 h-2 w-2 rounded-full bg-urgent" />}
+            {count(c) > 0 && <span className="absolute right-2 top-1 h-2 w-2 rounded-full bg-urgent" />}
           </Link>
         ))}
       </nav>
 
-      <Composer me={me} team={team} krs={krs} />
+      <Composer me={me} team={team} krs={krs} projects={projects} />
       <Palette open={palette} onClose={() => setPalette(false)} />
     </div>
   );
 }
 
-type Hit = { kind: "task" | "request"; ref: string; title: string; href: string; status: string };
+export function Logo({ size = 24 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden>
+      <rect width="64" height="64" rx="12" fill="#1868DB" />
+      <path d="M13 43a19 19 0 0 1 38 0" fill="none" stroke="#fff" strokeWidth="5" strokeLinecap="round" />
+      <circle cx="40" cy="26" r="5.5" fill="#FBC828" />
+    </svg>
+  );
+}
+
+type Hit = { kind: "task" | "request" | "page" | "project"; ref: string; title: string; href: string; status: string };
+const KIND_ICON = { task: CircleDot, request: MessagesSquare, page: FileText, project: FolderKanban };
 
 function Palette({ open, onClose }: { open: boolean; onClose: () => void }) {
   const router = useRouter();
@@ -184,42 +255,49 @@ function Palette({ open, onClose }: { open: boolean; onClose: () => void }) {
   }, [q]);
 
   const go = (href: string) => { onClose(); router.push(href); };
+  // the server already matched results; only the built-in commands are filtered here
+  const term = q.trim().toLowerCase();
+  const show = (label: string) => !term || label.toLowerCase().includes(term);
   const make = (kind: "task" | "request", reqType?: string) => { onClose(); setTimeout(() => compose({ kind, defaults: reqType ? { reqType } : undefined }), 20); };
-  const item = "flex h-9 cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-ink-2";
+  const item = "flex h-9 cursor-pointer items-center gap-2.5 rounded-sm px-2.5 text-ink";
+  const group = "[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-ink-3";
 
   return (
-    <Modal open={open} onClose={onClose} label="Command menu" width={600}>
-      <Command label="Command menu" className="overflow-hidden rounded-lg">
-        <div className="flex items-center gap-2 border-b border-line-2 px-4">
+    <Modal open={open} onClose={onClose} label="Search" width={640}>
+      <Command label="Search" shouldFilter={false} className="overflow-hidden rounded-lg">
+        <div className="flex items-center gap-2 border-b border-line px-4">
           <Search size={16} className="text-ink-3" />
-          <Command.Input autoFocus value={q} onValueChange={setQ} placeholder="Search tasks and requests, or type a command" className="h-12 flex-1 bg-transparent text-[15px] outline-none focus-visible:outline-none placeholder:text-ink-3" />
+          <Command.Input autoFocus value={q} onValueChange={setQ} placeholder="Search tasks, pages, requests and projects" className="h-12 flex-1 bg-transparent text-[15px] outline-none placeholder:text-ink-3 focus-visible:outline-none" />
           <kbd>esc</kbd>
         </div>
-        <Command.List className="max-h-[380px] overflow-y-auto p-2">
-          <Command.Empty className="px-3 py-6 text-center text-ink-3">Nothing matches “{q}”.</Command.Empty>
+        <Command.List className="max-h-[400px] overflow-y-auto p-2">
+          {term.length >= 2 && !hits.length && <p className="px-3 py-4 text-center text-ink-3">No tasks, pages or requests match “{q}”.</p>}
           {hits.length > 0 && (
-            <Command.Group heading="Results" className="[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:text-ink-3">
-              {hits.map((h) => (
-                <Command.Item key={h.href} value={`${h.ref} ${h.title}`} onSelect={() => go(h.href)} className={item}>
-                  {h.kind === "task" ? <CircleDot size={15} /> : <MessagesSquare size={15} />}
-                  <span className="w-14 text-xs text-ink-3">{h.ref}</span>
-                  <span className="flex-1 truncate text-ink">{h.title}</span>
-                  <span className="text-xs text-ink-3">{h.status}</span>
-                </Command.Item>
-              ))}
+            <Command.Group heading="Results" className={group}>
+              {hits.map((h) => {
+                const Icon = KIND_ICON[h.kind];
+                return (
+                  <Command.Item key={h.href} value={`${h.ref} ${h.title}`} onSelect={() => go(h.href)} className={item}>
+                    <Icon size={15} className="text-ink-3" />
+                    <span className="flex-1 truncate">{h.title}</span>
+                    <span className="text-xs text-ink-3">{h.ref}</span>
+                  </Command.Item>
+                );
+              })}
             </Command.Group>
           )}
-          <Command.Group heading="Create" className="[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:text-ink-3">
-            <Command.Item onSelect={() => make("task")} className={item}><CircleDot size={15} /> New task <kbd className="ml-auto">C</kbd></Command.Item>
-            <Command.Item onSelect={() => make("request", "update")} className={item}><MessageSquareMore size={15} /> Ask someone for an update <kbd className="ml-auto">U</kbd></Command.Item>
-            <Command.Item onSelect={() => make("request", "ticket")} className={item}><LifeBuoy size={15} /> Raise a ticket</Command.Item>
-            <Command.Item onSelect={() => go("/okrs?new=1")} className={item}><Target size={15} /> New objective</Command.Item>
+          <Command.Group heading="Create" className={group}>
+            {show("New task") && <Command.Item onSelect={() => make("task")} className={item}><CircleDot size={15} className="text-ink-3" /> New task <kbd className="ml-auto">C</kbd></Command.Item>}
+            {show("Ask someone for an update") && <Command.Item onSelect={() => make("request", "update")} className={item}><MessageSquareMore size={15} className="text-ink-3" /> Ask someone for an update <kbd className="ml-auto">U</kbd></Command.Item>}
+            {show("Raise a ticket") && <Command.Item onSelect={() => make("request", "ticket")} className={item}><LifeBuoy size={15} className="text-ink-3" /> Raise a ticket</Command.Item>}
+            {show("New page") && <Command.Item onSelect={() => go("/pages/new")} className={item}><FileText size={15} className="text-ink-3" /> New page</Command.Item>}
+            {show("New objective") && <Command.Item onSelect={() => go("/okrs?new=1")} className={item}><Target size={15} className="text-ink-3" /> New objective</Command.Item>}
           </Command.Group>
-          <Command.Group heading="Go to" className="[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:text-ink-3">
-            {NAV.map(({ href, label, icon: Icon, key }) => (
-              <Command.Item key={href} onSelect={() => go(href)} className={item}><Icon size={15} /> {label} <span className="ml-auto flex gap-1"><kbd>G</kbd><kbd>{key.toUpperCase()}</kbd></span></Command.Item>
+          <Command.Group heading="Go to" className={group}>
+            {ALL.filter((n) => show(n.label)).map(({ href, label, icon: Icon, key }) => (
+              <Command.Item key={href} onSelect={() => go(href)} className={item}><Icon size={15} className="text-ink-3" /> {label} {key && <span className="ml-auto flex gap-1"><kbd>G</kbd><kbd>{key.toUpperCase()}</kbd></span>}</Command.Item>
             ))}
-            <Command.Item onSelect={() => go("/settings")} className={item}><Settings size={15} /> Settings</Command.Item>
+            <Command.Item onSelect={() => go("/settings")} className={item}><Settings size={15} className="text-ink-3" /> Settings</Command.Item>
           </Command.Group>
         </Command.List>
       </Command>

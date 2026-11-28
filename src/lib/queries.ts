@@ -117,7 +117,7 @@ export async function getQuarters(me: User) {
   return { current: cur, all: [...set].sort().reverse() };
 }
 
-export async function getComments(parentType: "task" | "request", parentId: string) {
+export async function getComments(parentType: "task" | "request" | "page", parentId: string) {
   return db.select().from(comments).where(and(eq(comments.parentType, parentType), eq(comments.parentId, parentId))).orderBy(asc(comments.createdAt));
 }
 
@@ -134,3 +134,8 @@ export async function checklistCounts(taskIds: string[]) {
   for (const r of rows) m.set(r.id, { done: r.done, total: r.total });
   return m;
 }
+
+export const getProjects = cache(async () =>
+  db.select({ id: schema.projects.id, name: schema.projects.name, color: schema.projects.color }).from(schema.projects)
+    .where(eq(schema.projects.archived, false)).orderBy(asc(schema.projects.name)));
+export type ProjectOption = Awaited<ReturnType<typeof getProjects>>[number];

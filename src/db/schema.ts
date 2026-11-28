@@ -1,5 +1,5 @@
 import {
-  pgTable, uuid, text, boolean, timestamp, integer, doublePrecision, serial, uniqueIndex, index, pgEnum,
+  pgTable, uuid, text, boolean, timestamp, integer, doublePrecision, serial, uniqueIndex, index, pgEnum, jsonb,
 } from "drizzle-orm/pg-core";
 
 export const roleEnum = pgEnum("role", ["admin", "member"]);
@@ -27,8 +27,23 @@ export const users = pgTable("users", {
   timezone: text("timezone").notNull().default("Asia/Kolkata"),
   madhab: text("madhab").notNull().default("hanafi"), // hanafi | shafi (affects Asr time)
   active: boolean("active").notNull().default(true),
+  /** Bumped to sign a person out everywhere (password change, reset, deactivation). */
+  sessionVersion: integer("session_version").notNull().default(1),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [uniqueIndex("users_email_idx").on(t.email)]);
+
+/** A body of work that groups tasks (like a Jira project or epic). */
+export const projects = pgTable("projects", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  description: text("description"),
+  leadId: uuid("lead_id").notNull().references(() => users.id),
+  color: text("color").notNull().default("#1868DB"),
+  status: text("status").notNull().default("active"), // active | paused | done
+  targetDate: text("target_date"),
+  archived: boolean("archived").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 export const salahLogs = pgTable("salah_logs", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -54,6 +69,8 @@ export const objectives = pgTable("objectives", {
   title: text("title").notNull(),
   description: text("description"),
   quarter: text("quarter").notNull(), // e.g. 2026-Q4
+  /** The company-level objective this one supports. */
+  parentId: uuid("parent_id"),
   ownerId: uuid("owner_id").notNull().references(() => users.id),
   archived: boolean("archived").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -114,6 +131,7 @@ export const tasks = pgTable("tasks", {
   dueDate: text("due_date"), // YYYY-MM-DD
   block: prayerEnum("block"), // which part of the day
   routineId: uuid("routine_id").references(() => routines.id, { onDelete: "set null" }),
+  projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
   completedAt: timestamp("completed_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -174,9 +192,81 @@ export const pushSubscriptions = pgTable("push_subscriptions", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [uniqueIndex("push_endpoint_idx").on(t.endpoint), index("push_user_idx").on(t.userId)]);
 
+/** Confluence-style pages, nested under a parent page. Content is TipTap JSON, never raw HTML. */
+export const pages = pgTable("pages", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  number: serial("number").notNull(),
+  parentId: uuid("parent_id"),
+  title: text("title").notNull().default("Untitled"),
+  emoji: text("emoji"),
+  content: jsonb("content"),
+  text: text("text").notNull().default(""), // plain text, for search
+  projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
+  objectiveId: uuid("objective_id").references(() => objectives.id, { onDelete: "set null" }),
+  authorId: uuid("author_id").notNull().references(() => users.id),
+  updatedById: uuid("updated_by_id").notNull().references(() => users.id),
+  position: integer("position").notNull().default(0),
+  archived: boolean("archived").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("pages_number_idx").on(t.number), index("pages_parent_idx").on(t.parentId)]);
+
+export const pageVersions = pgTable("page_versions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  pageId: uuid("page_id").notNull().references(() => pages.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  content: jsonb("content"),
+  authorId: uuid("author_id").notNull().references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("page_versions_page_idx").on(t.pageId)]);
+
+export const attachments = pgTable("attachments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  parentType: text("parent_type").notNull(), // task | request | page
+  parentId: uuid("parent_id").notNull(),
+  url: text("url").notNull(),
+  pathname: text("pathname").notNull(),
+  name: text("name").notNull(),
+  contentType: text("content_type"),
+  size: integer("size").notNull().default(0),
+  uploaderId: uuid("uploader_id").notNull().references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("attachments_parent_idx").on(t.parentType, t.parentId)]);
+
+/** Who changed what on a task, for the history tab. */
+export const taskEvents = pgTable("task_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  taskId: uuid("task_id").notNull().references(() => tasks.id, { onDelete: "cascade" }),
+  actorId: uuid("actor_id").notNull().references(() => users.id),
+  field: text("field").notNull(),
+  fromValue: text("from_value"),
+  toValue: text("to_value"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("task_events_task_idx").on(t.taskId)]);
+
+/** Security-relevant actions, visible to admins. */
+export const auditLog = pgTable("audit_log", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  actorId: uuid("actor_id"),
+  action: text("action").notNull(),
+  target: text("target"),
+  ip: text("ip"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("audit_created_idx").on(t.createdAt)]);
+
+/** Failed sign-ins, for rate limiting. */
+export const loginAttempts = pgTable("login_attempts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  email: text("email").notNull(),
+  ip: text("ip"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("login_attempts_email_idx").on(t.email, t.createdAt), index("login_attempts_ip_idx").on(t.ip, t.createdAt)]);
+
 export type User = typeof users.$inferSelect;
 export type Task = typeof tasks.$inferSelect;
 export type Routine = typeof routines.$inferSelect;
+export type Project = typeof projects.$inferSelect;
+export type Page = typeof pages.$inferSelect;
 export type Request = typeof requests.$inferSelect;
 export type Objective = typeof objectives.$inferSelect;
 export type KeyResult = typeof keyResults.$inferSelect;

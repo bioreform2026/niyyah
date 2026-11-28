@@ -17,7 +17,7 @@ export default async function SetupPage() {
         fields={[
           { name: "name", label: "Full name", autoComplete: "name" },
           { name: "email", label: "Email", type: "email", autoComplete: "email" },
-          { name: "password", label: "Password (8+ characters)", type: "password", autoComplete: "new-password" },
+          { name: "password", label: "Password (10+ characters)", type: "password", autoComplete: "new-password" },
         ]}
         extra={<label className="flex items-center gap-2 text-ink-2"><input type="checkbox" name="faithMode" defaultChecked className="accent-forest" /> Show salah features for me</label>} />
     </AuthFrame>

@@ -64,7 +64,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
     <div className="mx-auto max-w-[1080px] px-5 py-7 md:px-8">
       <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[26px] font-semibold">Weekly review</h1>
+          <h1 className="text-[24px] leading-7">Weekly review</h1>
           <p className="text-ink-2">{label}: {prettyDate(start)} to {prettyDate(addDays(end, -1))}</p>
         </div>
         <div className="flex items-center gap-1">

@@ -89,7 +89,7 @@ export default async function TodayPage() {
       <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-ink-3">{greg}{me.faithMode && <span className="ml-2 text-ink-3/80">{hijri}</span>}</p>
-          <h1 className="text-[28px] font-semibold leading-tight">{greeting}</h1>
+          <h1 className="text-[24px] leading-7">{greeting}</h1>
           <p className="mt-0.5 text-ink-2">
             {me.faithMode
               ? <>You're between {blocks[curIdx].label} and {nextBlock ? `${nextBlock.label} at ${fmtTime(nextBlock.start, me.timezone)}` : "Fajr"}.{isFriday && " Jumu'ah Mubarak."}</>
@@ -175,7 +175,7 @@ export default async function TodayPage() {
                     <span className={clsx("flex-none text-xs font-medium", h === "risk" ? "text-urgent" : h === "watch" ? "text-high" : "text-forest")}>{Math.round(p * 100)}%</span>
                   </div>
                   <ProgressBar value={p} expected={expected} tone={h === "risk" ? "urgent" : h === "watch" ? "high" : "forest"} />
-                  <p className="mt-1 flex items-center gap-2 text-xs text-ink-3"><span className="truncate">{obj}</span>{checkinDue(kr.id, kr.metric) && <span className="flex-none rounded bg-dawn-soft px-1.5 font-medium text-[#7A5518]">Check-in due</span>}</p>
+                  <p className="mt-1 flex items-center gap-2 text-xs text-ink-3"><span className="truncate">{obj}</span>{checkinDue(kr.id, kr.metric) && <span className="flex-none rounded bg-dawn-soft px-1.5 font-medium text-warn-text">Check-in due</span>}</p>
                 </Link>
               );
             }) : <p className="px-2 py-1 text-ink-3">You don't own a key result this quarter. <Link href="/okrs" className="text-forest underline-offset-2 hover:underline">Open OKRs</Link></p>}

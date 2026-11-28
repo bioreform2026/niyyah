@@ -1,6 +1,6 @@
 "use client";
 import { useState, useTransition } from "react";
-import { updateProfile } from "@/lib/actions";
+import { signOutEverywhere, updateProfile } from "@/lib/actions";
 
 const CITY_NAMES = ["Hyderabad", "Dubai", "Ras Al Khaimah", "Abu Dhabi", "Madinah", "Bengaluru", "Mumbai"];
 
@@ -24,13 +24,24 @@ export function SettingsForm({ name, city, madhab, faith }: { name: string; city
           </select>
         </label>
       )}
-      <label className="block"><span className="mb-1 block font-medium">New password</span><input type="password" autoComplete="new-password" className="field" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} placeholder="Leave blank to keep the current one" /></label>
+      <label className="block"><span className="mb-1 block font-medium">New password</span><input type="password" autoComplete="new-password" className="field" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} placeholder="Leave blank to keep the current one (10+ characters)" /></label>
       {msg && <p className={msg.ok ? "text-forest" : "text-urgent"} role="status">{msg.text}</p>}
       <button className="btn btn-primary" disabled={pending} onClick={() => start(async () => {
         const r = await updateProfile(f);
         setMsg(r?.error ? { text: r.error } : { ok: true, text: "Settings saved." });
         if (!r?.error) setF((s) => ({ ...s, password: "" }));
       })}>{pending ? "Saving…" : "Save settings"}</button>
+    </div>
+  );
+}
+
+export function SignOutEverywhere() {
+  const [done, setDone] = useState(false);
+  const [pending, start] = useTransition();
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <p className="flex-1 text-ink-2">Lost a phone or used a shared computer? This signs you out everywhere except this browser.</p>
+      <button className="btn btn-line" disabled={pending || done} onClick={() => start(async () => { await signOutEverywhere(); setDone(true); })}>{done ? "Signed out of other devices" : pending ? "Signing out…" : "Sign out of other devices"}</button>
     </div>
   );
 }

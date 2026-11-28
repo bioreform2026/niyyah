@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { and, asc, desc, eq, ilike, isNull, ne, or, sql, gte, type SQL } from "drizzle-orm";
 import clsx from "clsx";
-import { Plus, Rows3, Columns3 } from "lucide-react";
+import { Download, Plus, Rows3, Columns3 } from "lucide-react";
 import { db, schema } from "@/db";
 import { requireUser } from "@/lib/auth";
-import { checklistCounts, getKrOptions, getTeam } from "@/lib/queries";
+import { checklistCounts, getKrOptions, getProjects, getTeam } from "@/lib/queries";
 import { prettyDate, todayIn, blockLabel } from "@/lib/time";
 import { TaskRow, type RowTask } from "@/components/task-row";
 import { Board } from "@/components/board";
@@ -15,13 +15,13 @@ export const metadata = { title: "Tasks" };
 
 const SCOPES = [["mine", "Assigned to me"], ["delegated", "I delegated"], ["all", "Everyone"], ["routines", "Routines"]] as const;
 
-export default async function TasksPage({ searchParams }: { searchParams: Promise<{ scope?: string; view?: string; q?: string; who?: string; kr?: string }> }) {
+export default async function TasksPage({ searchParams }: { searchParams: Promise<{ scope?: string; view?: string; q?: string; who?: string; kr?: string; project?: string }> }) {
   const sp = await searchParams;
   const me = await requireUser();
   const scope = SCOPES.some(([s]) => s === sp.scope) ? sp.scope! : "mine";
   const view = sp.view === "board" ? "board" : "list";
   const today = todayIn(me.timezone);
-  const [team, krs] = await Promise.all([getTeam(), getKrOptions()]);
+  const [team, krs, projects] = await Promise.all([getTeam(), getKrOptions(), getProjects()]);
   const byId = new Map(team.map((u) => [u.id, u]));
   const krName = new Map(krs.map((k) => [k.id, k.title]));
 
@@ -31,7 +31,8 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   if (sp.who) where.push(eq(schema.tasks.assigneeId, sp.who));
   if (sp.kr === "none") where.push(sql`${schema.tasks.keyResultId} is null`);
   else if (sp.kr) where.push(eq(schema.tasks.keyResultId, sp.kr));
-  if (sp.q) where.push(ilike(schema.tasks.title, `%${sp.q}%`));
+  if (sp.q) where.push(ilike(schema.tasks.title, `%${sp.q.slice(0, 100).replace(/[\\%_]/g, (c) => `\\${c}`)}%`));
+  if (sp.project && /^[0-9a-f-]{36}$/.test(sp.project)) where.push(eq(schema.tasks.projectId, sp.project));
   // missed copies of routines from earlier days are not shown as open work
   where.push(or(isNull(schema.tasks.routineId), sql`${schema.tasks.dueDate} >= ${today}`, eq(schema.tasks.status, "done"))!);
   // hide done tasks older than two weeks
@@ -55,22 +56,25 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const all = rows.map(toRow);
 
   const qs = (patch: Record<string, string | undefined>) => {
-    const p = new URLSearchParams(Object.entries({ scope, view, q: sp.q, who: sp.who, kr: sp.kr, ...patch }).filter(([, v]) => v) as [string, string][]);
+    const p = new URLSearchParams(Object.entries({ scope, view, q: sp.q, who: sp.who, kr: sp.kr, project: sp.project, ...patch }).filter(([, v]) => v) as [string, string][]);
     return `/tasks?${p}`;
   };
 
   return (
     <div className="mx-auto max-w-[1180px] px-5 py-7 md:px-8">
       <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-[26px] font-semibold">Tasks</h1>
-        <ComposeButton className="btn btn-primary"><Plus size={15} /> New task</ComposeButton>
+        <h1 className="text-[24px] leading-7">Tasks</h1>
+        <div className="flex gap-2">
+          <a href="/api/export/tasks" className="btn btn-line" download><Download size={15} /> Export CSV</a>
+          <ComposeButton className="btn btn-primary"><Plus size={15} /> New task</ComposeButton>
+        </div>
       </header>
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="flex rounded-md border border-line bg-surface p-0.5" role="tablist">
+        <div className="flex gap-5 border-b-2 border-line" role="tablist">
           {SCOPES.map(([s, l]) => (
             <Link key={s} href={qs({ scope: s, who: undefined })} role="tab" aria-selected={scope === s}
-              className={clsx("rounded px-3 py-1 text-[13px]", scope === s ? "bg-forest text-white" : "text-ink-2 hover:bg-line-2")}>{l}</Link>
+              className={clsx("-mb-0.5 border-b-2 pb-2 font-medium", scope === s ? "border-forest text-forest" : "border-transparent text-ink-2 hover:text-ink")}>{l}</Link>
           ))}
         </div>
         <form className="flex-1 sm:max-w-64" action="/tasks">
@@ -84,6 +88,12 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
         </div>
       </div>
 
+      {scope !== "routines" && projects.length > 0 && (
+        <div className="mb-3 flex flex-wrap gap-1.5" aria-label="Filter by project">
+          <FilterLink href={qs({ project: undefined })} on={!sp.project}>All projects</FilterLink>
+          {projects.map((p) => <FilterLink key={p.id} href={qs({ project: p.id })} on={sp.project === p.id}><span className="mr-1.5 inline-block h-2 w-2 rounded-sm" style={{ background: p.color }} />{p.name}</FilterLink>)}
+        </div>
+      )}
       {scope === "all" && (
         <div className="mb-4 flex flex-wrap gap-1.5">
           <FilterLink href={qs({ who: undefined })} on={!sp.who}>All people</FilterLink>
@@ -124,5 +134,5 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
 }
 
 function FilterLink({ href, on, children }: { href: string; on: boolean; children: React.ReactNode }) {
-  return <Link href={href} className={clsx("rounded-full border px-2.5 py-0.5 text-[13px]", on ? "border-forest bg-sage text-forest" : "border-line bg-surface text-ink-2 hover:border-[#C6D0C9]")}>{children}</Link>;
+  return <Link href={href} aria-pressed={on} className={clsx("rounded-sm px-2.5 py-1 text-[13px] font-medium", on ? "bg-sage text-forest" : "bg-line-2 text-ink-2 hover:text-ink")}>{children}</Link>;
 }

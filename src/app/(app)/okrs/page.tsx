@@ -37,6 +37,9 @@ export default async function OkrsPage({ searchParams }: { searchParams: Promise
     const p = krProgress(k, tallies.get(k.id));
     return { k, p, h: health(p, expected, k.confidence) };
   });
+  // supporting objectives sit directly under the objective they support
+  const roots = objs.filter((o) => !o.parentId || !objs.some((x) => x.id === o.parentId));
+  const ordered = roots.flatMap((r) => [{ o: r, depth: 0 }, ...objs.filter((c) => c.parentId === r.id).map((c) => ({ o: c, depth: 1 }))]);
   const overall = krStats.length ? krStats.reduce((a, b) => a + b.p, 0) / krStats.length : 0;
   const counts = { track: krStats.filter((s) => s.h === "track" || s.h === "done").length, watch: krStats.filter((s) => s.h === "watch").length, risk: krStats.filter((s) => s.h === "risk").length };
 
@@ -44,14 +47,14 @@ export default async function OkrsPage({ searchParams }: { searchParams: Promise
     <div className="mx-auto max-w-[1080px] px-5 py-7 md:px-8">
       <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[26px] font-semibold">Objectives and key results</h1>
+          <h1 className="text-[24px] leading-7">Objectives and key results</h1>
           <div className="mt-2 flex flex-wrap gap-1">
             {all.map((q) => (
-              <Link key={q} href={`/okrs?q=${q}`} className={clsx("rounded-full border px-2.5 py-0.5 text-[13px]", q === quarter ? "border-forest bg-forest text-white" : "border-line bg-surface text-ink-2 hover:border-[#C6D0C9]")}>{q.replace("-", " ")}</Link>
+              <Link key={q} href={`/okrs?q=${q}`} className={clsx("rounded-sm px-2.5 py-1 text-[13px] font-medium", q === quarter ? "bg-sage text-forest" : "bg-line-2 text-ink-2 hover:text-ink")}>{q.replace("-", " ")}</Link>
             ))}
           </div>
         </div>
-        <Suspense><NewObjective quarter={quarter} team={team} meId={me.id} /></Suspense>
+        <Suspense><NewObjective quarter={quarter} team={team} meId={me.id} parents={objs.map((o) => ({ id: o.id, title: o.title }))} /></Suspense>
       </header>
 
       {krStats.length > 0 && (
@@ -73,19 +76,20 @@ export default async function OkrsPage({ searchParams }: { searchParams: Promise
         <Empty title={`No objectives for ${quarter.replace("-", " ")} yet.`}>Start with the two or three outcomes that would make this quarter a win.</Empty>
       ) : (
         <div className="space-y-10">
-          {objs.map((o, oi) => {
+          {ordered.map(({ o, depth }, oi) => {
             const mine = krStats.filter((s) => s.k.objectiveId === o.id);
             const op = mine.length ? mine.reduce((a, b) => a + b.p, 0) / mine.length : 0;
             return (
-              <section key={o.id} aria-labelledby={`o-${o.id}`}>
+              <section key={o.id} id={`o-${o.id}`} aria-labelledby={`oh-${o.id}`} className={depth ? "ml-6 border-l-2 border-line pl-5" : ""}>
                 <div className="mb-3 flex flex-wrap items-start gap-3">
                   <span className="mt-1.5 rounded bg-line-2 px-1.5 text-xs font-medium leading-5 text-ink-2">Objective {oi + 1}</span>
                   <div className="min-w-0 flex-1">
-                    <h2 id={`o-${o.id}`} className="text-[20px] font-semibold leading-snug">{o.title}</h2>
+                    <h2 id={`oh-${o.id}`} className="text-[20px] font-semibold leading-snug">{o.title}</h2>
+                    {o.parentId && objs.find((x) => x.id === o.parentId) && <p className="mt-0.5 text-[13px] text-ink-3">Supports <a href={`#o-${o.parentId}`} className="text-forest hover:underline">{objs.find((x) => x.id === o.parentId)!.title}</a></p>}
                     {o.description && <p className="mt-0.5 text-ink-2">{o.description}</p>}
                     <p className="mt-1 flex items-center gap-1.5 text-xs text-ink-3"><Avatar user={byId.get(o.ownerId)} size={16} /> {byId.get(o.ownerId)?.name}, {Math.round(op * 100)}% overall</p>
                   </div>
-                  <EditObjective o={o} team={team} canDelete={o.ownerId === me.id || me.role === "admin"} />
+                  {(o.ownerId === me.id || me.role === "admin") && <EditObjective o={o} team={team} canDelete parents={objs.filter((x) => !x.parentId).map((x) => ({ id: x.id, title: x.title }))} />}
                 </div>
                 <div className="overflow-hidden rounded-lg border border-line bg-surface">
                   {mine.map(({ k, p, h }, ki) => {
@@ -153,5 +157,5 @@ function Archived({ items }: { items: { id: string; title: string }[] }) {
 }
 
 function Stat({ n, label, cls }: { n: number; label: string; cls: string }) {
-  return <div><p className={clsx("font-display text-[26px] font-semibold leading-none", cls)}>{n}</p><p className="mt-1 text-xs text-ink-3">{label}</p></div>;
+  return <div><p className={clsx("font-display text-[24px] leading-7 leading-none", cls)}>{n}</p><p className="mt-1 text-xs text-ink-3">{label}</p></div>;
 }

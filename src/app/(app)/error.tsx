@@ -7,7 +7,7 @@ export default function Error({ error, reset }: { error: Error & { digest?: stri
   return (
     <div className="mx-auto max-w-md px-6 py-20 text-center">
       <h1 className="text-[22px] font-semibold">This screen didn't load</h1>
-      <p className="mt-1 text-ink-2">{error.message && !error.message.includes("digest") ? error.message : "Something went wrong on our side."} Try again, and if it keeps happening, reload the page.</p>
+      <p className="mt-1 text-ink-2">That change didn't go through. You may not have permission to make it, or the connection dropped. Try again, and if it keeps happening, reload the page.</p>
       <div className="mt-5 flex justify-center gap-2">
         <button className="btn btn-primary" onClick={reset}>Try again</button>
         <button className="btn btn-line" onClick={() => location.reload()}>Reload</button>

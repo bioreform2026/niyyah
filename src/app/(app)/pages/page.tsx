@@ -1,0 +1,59 @@
+import Link from "next/link";
+import { asc, desc, eq } from "drizzle-orm";
+import { FileText, Plus } from "lucide-react";
+import { db, schema } from "@/db";
+import { requireUser } from "@/lib/auth";
+import { getTeam } from "@/lib/queries";
+import { Avatar, Empty, PageHeader } from "@/components/ui";
+import { PageTree, type TreeNode } from "@/components/page-tree";
+
+export const metadata = { title: "Pages" };
+
+export default async function PagesIndex() {
+  await requireUser();
+  const [rows, team] = await Promise.all([
+    db.select({ id: schema.pages.id, number: schema.pages.number, title: schema.pages.title, parentId: schema.pages.parentId, updatedAt: schema.pages.updatedAt, updatedById: schema.pages.updatedById })
+      .from(schema.pages).where(eq(schema.pages.archived, false)).orderBy(asc(schema.pages.position), asc(schema.pages.createdAt)),
+    getTeam(true),
+  ]);
+  const byId = new Map(team.map((u) => [u.id, u]));
+  const ids = new Set(rows.map((r) => r.id));
+  const build = (parent: string | null): TreeNode[] => rows
+    .filter((r) => (parent ? r.parentId === parent : !r.parentId || !ids.has(r.parentId)))
+    .map((r) => ({ id: r.id, number: r.number, title: r.title, children: build(r.id) }));
+  const tree = build(null);
+  const recent = [...rows].sort((a, b) => +b.updatedAt - +a.updatedAt).slice(0, 8);
+
+  return (
+    <div className="mx-auto max-w-[1100px] px-5 py-6 md:px-8">
+      <PageHeader crumbs={[{ label: "Knowledge" }]} title="Pages" sub="Plans, SOPs, meeting notes and decisions, in one place."
+        actions={<Link href="/pages/new" className="btn btn-primary"><Plus size={16} /> Create page</Link>} />
+      {!rows.length ? (
+        <Empty title="No pages yet">Start with meeting notes, an SOP or a project plan. <Link href="/pages/new" className="text-forest hover:underline">Create a page</Link></Empty>
+      ) : (
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[1fr_320px]">
+          <section aria-labelledby="tree-h">
+            <h2 id="tree-h" className="mb-2 text-[16px]">All pages</h2>
+            <div className="rounded-lg border border-line p-2"><PageTree nodes={tree} /></div>
+          </section>
+          <aside aria-labelledby="recent-h">
+            <h2 id="recent-h" className="mb-2 text-[16px]">Recently updated</h2>
+            <ul className="space-y-1">
+              {recent.map((r) => (
+                <li key={r.id}>
+                  <Link href={`/pages/${r.number}`} className="flex items-start gap-2.5 rounded-sm px-2 py-2 hover:bg-line-2">
+                    <FileText size={16} className="mt-0.5 flex-none text-forest" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium">{r.title}</span>
+                      <span className="flex items-center gap-1.5 text-xs text-ink-3"><Avatar user={byId.get(r.updatedById)} size={14} />{byId.get(r.updatedById)?.name.split(" ")[0]}, {r.updatedAt.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </aside>
+        </div>
+      )}
+    </div>
+  );
+}

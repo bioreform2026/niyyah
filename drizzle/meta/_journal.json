@@ -29,6 +29,13 @@
       "when": 1795702090258,
       "tag": "0003_push",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795858939362,
+      "tag": "0004_pages_projects_security",
+      "breakpoints": true
     }
   ]
 }

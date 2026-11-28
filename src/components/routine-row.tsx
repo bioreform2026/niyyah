@@ -61,7 +61,7 @@ function EditRoutine({ r, team, krs, faith }: { r: Full; team: { id: string; nam
       <button className="btn btn-quiet h-7 px-1.5" aria-label="Edit routine" onClick={() => { setF(init); setOpen(true); }}><Pencil size={14} /></button>
       <Modal open={open} onClose={() => setOpen(false)} label="Edit routine">
         <ModalHead title="Edit routine" onClose={() => setOpen(false)} />
-        <div className="space-y-3 px-5 py-4">
+        <div className="space-y-3 px-6 py-3">
           <label className="block"><span className="mb-1 block font-medium">Title</span><input className="field" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></label>
           <div className="grid grid-cols-3 gap-3">
             <label className="block"><span className="mb-1 block text-xs text-ink-3">Assignee</span><select className="field" value={f.assigneeId} onChange={(e) => setF({ ...f, assigneeId: e.target.value })}>{team.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
@@ -71,7 +71,7 @@ function EditRoutine({ r, team, krs, faith }: { r: Full; team: { id: string; nam
           <label className="block"><span className="mb-1 block text-xs text-ink-3">Key result</span><select className="field" value={f.keyResultId} onChange={(e) => setF({ ...f, keyResultId: e.target.value })}><option value="">None</option>{krs.map((k) => <option key={k.id} value={k.id}>{k.quarter} · {k.title}</option>)}</select></label>
           <p className="text-xs text-ink-3">Changes apply from the next day it runs. Tasks it already created stay as they are.</p>
         </div>
-        <div className="flex justify-end gap-2 border-t border-line-2 px-5 py-3">
+        <div className="flex justify-end gap-2 px-6 pb-5 pt-3">
           <button className="btn btn-quiet" onClick={() => setOpen(false)}>Cancel</button>
           <button className="btn btn-primary" disabled={pending || !f.title.trim()} onClick={() => start(async () => {
             await updateRoutine(r.id, { title: f.title.trim(), assigneeId: f.assigneeId, block: (f.block || null) as never, priority: f.priority as never, keyResultId: f.keyResultId || null });

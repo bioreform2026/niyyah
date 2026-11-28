@@ -27,7 +27,7 @@ export default async function InboxPage() {
     <div className="mx-auto max-w-[820px] px-5 py-7 md:px-8">
       <header className="mb-5 flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-[26px] font-semibold">Inbox</h1>
+          <h1 className="text-[24px] leading-7">Inbox</h1>
           <p className="text-ink-2">{unread ? `${unread} new` : "You're all caught up."}</p>
         </div>
         {unread > 0 && <MarkAll />}

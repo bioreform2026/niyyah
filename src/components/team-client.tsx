@@ -20,11 +20,11 @@ export function AddMember() {
       <button className="btn btn-primary" onClick={() => setOpen(true)}><UserPlus size={15} /> Add member</button>
       <Modal open={open} onClose={() => setOpen(false)} label="Add member">
         <ModalHead title="Add a team member" onClose={() => setOpen(false)} />
-        <div className="grid gap-3 px-5 py-4 sm:grid-cols-2">
+        <div className="grid gap-3 px-6 py-3 sm:grid-cols-2">
           <label className="block"><span className="mb-1 block font-medium">Full name</span><input className="field" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
           <label className="block"><span className="mb-1 block font-medium">Title</span><input className="field" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="Factory supervisor" /></label>
           <label className="block"><span className="mb-1 block font-medium">Email</span><input type="email" className="field" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></label>
-          <label className="block"><span className="mb-1 block font-medium">Temporary password</span><input className="field" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} placeholder="8+ characters" /></label>
+          <label className="block"><span className="mb-1 block font-medium">Temporary password</span><input className="field" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} placeholder="10+ characters" /></label>
           <L label="City"><select className="field" value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })}>{CITY_NAMES.map((c) => <option key={c}>{c}</option>)}</select></L>
           <L label="Access"><select className="field" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as "member" })}><option value="member">Member</option><option value="admin">Admin</option></select></L>
           <label className="flex items-start gap-3 rounded-md border border-line p-3 sm:col-span-2">
@@ -33,10 +33,10 @@ export function AddMember() {
           </label>
           {err && <p className="text-sm text-urgent sm:col-span-2">{err}</p>}
         </div>
-        <div className="flex justify-end gap-2 border-t border-line-2 px-5 py-3">
+        <div className="flex justify-end gap-2 px-6 pb-5 pt-3">
           <button className="btn btn-quiet" onClick={() => setOpen(false)}>Cancel</button>
           <button className="btn btn-primary" disabled={pending} onClick={() => {
-            if (f.name.trim().length < 2 || !f.email.includes("@") || f.password.length < 8) return setErr("Add a name, a valid email and a password of 8 or more characters.");
+            if (f.name.trim().length < 2 || !f.email.includes("@") || f.password.length < 10) return setErr("Add a name, a valid email and a password of 10 or more characters.");
             start(async () => { const r = await addMember(f); if (r?.error) setErr(r.error); else { setOpen(false); setF(blank); setErr(""); } });
           }}>{pending ? "Adding…" : "Add member"}</button>
         </div>
@@ -75,13 +75,13 @@ export function ResetPassword({ id, name }: { id: string; name: string }) {
       <button className="btn btn-quiet h-7 px-2 text-[13px]" onClick={() => { setOpen(true); setMsg(null); setPw(""); }}><KeyRound size={14} /> Reset password</button>
       <Modal open={open} onClose={() => setOpen(false)} label="Reset password" width={440}>
         <ModalHead title={`Reset password for ${name.split(" ")[0]}`} onClose={() => setOpen(false)} />
-        <div className="space-y-3 px-5 py-4">
+        <div className="space-y-3 px-6 py-3">
           <label className="block"><span className="mb-1 block font-medium">New temporary password</span>
-            <input autoFocus className="field" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="8+ characters" /></label>
+            <input autoFocus className="field" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="10+ characters" /></label>
           <p className="text-ink-2">Share it with them directly. They can change it in Settings after signing in.</p>
           {msg && <p className={msg.ok ? "text-forest" : "text-urgent"} role="status">{msg.text}</p>}
         </div>
-        <div className="flex justify-end gap-2 border-t border-line-2 px-5 py-3">
+        <div className="flex justify-end gap-2 px-6 pb-5 pt-3">
           <button className="btn btn-quiet" onClick={() => setOpen(false)}>{msg?.ok ? "Done" : "Cancel"}</button>
           {!msg?.ok && <button className="btn btn-primary" disabled={pending} onClick={() => start(async () => {
             const r = await resetPassword(id, pw);
@@ -104,13 +104,13 @@ export function EditMember({ u }: { u: { id: string; name: string; title: string
       <button className="btn btn-quiet h-7 px-2 text-[13px]" onClick={() => { setF(init); setErr(""); setOpen(true); }}><Pencil size={14} /> Edit</button>
       <Modal open={open} onClose={() => setOpen(false)} label="Edit member" width={480}>
         <ModalHead title={`Edit ${u.name.split(" ")[0]}`} onClose={() => setOpen(false)} />
-        <div className="space-y-3 px-5 py-4">
+        <div className="space-y-3 px-6 py-3">
           <label className="block"><span className="mb-1 block font-medium">Full name</span><input className="field" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
           <label className="block"><span className="mb-1 block font-medium">Title</span><input className="field" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></label>
           <L label="City"><select className="field" value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })}>{CITY_NAMES.map((c) => <option key={c}>{c}</option>)}</select></L>
           {err && <p className="text-sm text-urgent">{err}</p>}
         </div>
-        <div className="flex justify-end gap-2 border-t border-line-2 px-5 py-3">
+        <div className="flex justify-end gap-2 px-6 pb-5 pt-3">
           <button className="btn btn-quiet" onClick={() => setOpen(false)}>Cancel</button>
           <button className="btn btn-primary" disabled={pending} onClick={() => {
             if (f.name.trim().length < 2) return setErr("Enter a full name.");

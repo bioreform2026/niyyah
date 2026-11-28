@@ -1,0 +1,55 @@
+import Link from "next/link";
+import { Suspense } from "react";
+import { asc, eq, sql } from "drizzle-orm";
+import { db, schema } from "@/db";
+import { requireUser } from "@/lib/auth";
+import { getTeam } from "@/lib/queries";
+import { prettyDate, todayIn } from "@/lib/time";
+import { Avatar, Empty, Lozenge, PageHeader, ProgressBar } from "@/components/ui";
+import { NewProject } from "@/components/project-client";
+
+export const metadata = { title: "Projects" };
+const STATUS = { active: ["inprogress", "Active"], paused: ["moved", "Paused"], done: ["success", "Done"] } as const;
+
+export default async function ProjectsPage() {
+  const me = await requireUser();
+  const T = schema.tasks;
+  const [rows, team, counts] = await Promise.all([
+    db.select().from(schema.projects).where(eq(schema.projects.archived, false)).orderBy(asc(schema.projects.name)),
+    getTeam(),
+    db.select({ id: T.projectId, total: sql<number>`count(*)`.mapWith(Number), done: sql<number>`count(*) filter (where ${T.status} = 'done')`.mapWith(Number) }).from(T).groupBy(T.projectId),
+  ]);
+  const byId = new Map(team.map((u) => [u.id, u]));
+  const c = new Map(counts.map((x) => [x.id, x]));
+  const today = todayIn(me.timezone);
+  return (
+    <div className="mx-auto max-w-[1100px] px-5 py-6 md:px-8">
+      <PageHeader crumbs={[{ label: "Work" }]} title="Projects" sub="Group related tasks and pages, with one person leading each."
+        actions={<Suspense><NewProject team={team} meId={me.id} /></Suspense>} />
+      {!rows.length ? <Empty title="No projects yet">Create one for each big piece of work, like the Kothur move or the UAE launch.</Empty> : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[720px] text-left">
+            <thead><tr className="border-b-2 border-line text-xs font-semibold text-ink-3">
+              <th className="px-2 py-2">Name</th><th className="px-2 py-2">Lead</th><th className="px-2 py-2">Status</th><th className="w-48 px-2 py-2">Progress</th><th className="px-2 py-2">Target</th>
+            </tr></thead>
+            <tbody>
+              {rows.map((p) => {
+                const x = c.get(p.id) ?? { total: 0, done: 0 };
+                const [tone, label] = STATUS[p.status as keyof typeof STATUS] ?? STATUS.active;
+                return (
+                  <tr key={p.id} className="border-b border-line hover:bg-paper">
+                    <td className="px-2 py-2.5"><Link href={`/projects/${p.id}`} className="flex items-center gap-2.5 font-medium text-forest hover:underline"><span className="h-5 w-5 flex-none rounded-sm" style={{ background: p.color }} />{p.name}</Link></td>
+                    <td className="px-2 py-2.5"><span className="flex items-center gap-2"><Avatar user={byId.get(p.leadId)} size={22} />{byId.get(p.leadId)?.name.split(" ")[0]}</span></td>
+                    <td className="px-2 py-2.5"><Lozenge tone={tone}>{label}</Lozenge></td>
+                    <td className="px-2 py-2.5"><div className="flex items-center gap-2"><div className="flex-1"><ProgressBar value={x.total ? x.done / x.total : 0} /></div><span className="w-14 text-right text-xs text-ink-3">{x.done}/{x.total}</span></div></td>
+                    <td className={`px-2 py-2.5 ${p.targetDate && p.targetDate < today && p.status !== "done" ? "font-medium text-urgent" : "text-ink-2"}`}>{p.targetDate ? prettyDate(p.targetDate, today) : "None"}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
