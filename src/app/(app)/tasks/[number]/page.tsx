@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { FolderKanban, MessagesSquare, Target } from "lucide-react";
 import { db, schema } from "@/db";
 import { requireUser } from "@/lib/auth";
@@ -30,7 +30,7 @@ export default async function TaskPage({ params }: { params: Promise<{ number: s
     getTeam(true), getKrOptions(), getProjects(), getComments("task", t.id),
     db.select().from(schema.requests).where(eq(schema.requests.taskId, t.id)).orderBy(desc(schema.requests.createdAt)),
     db.select().from(schema.checklistItems).where(eq(schema.checklistItems.taskId, t.id)).orderBy(asc(schema.checklistItems.position), asc(schema.checklistItems.createdAt)),
-    db.select().from(schema.attachments).where(and(eq(schema.attachments.parentType, "task"), eq(schema.attachments.parentId, t.id))).orderBy(asc(schema.attachments.createdAt)),
+    db.select().from(schema.attachments).where(and(eq(schema.attachments.parentType, "task"), eq(schema.attachments.parentId, t.id), isNull(schema.attachments.deletedAt))).orderBy(asc(schema.attachments.createdAt)),
     db.select().from(schema.taskEvents).where(eq(schema.taskEvents.taskId, t.id)).orderBy(desc(schema.taskEvents.createdAt)).limit(100),
   ]);
   const byId = new Map(team.map((u) => [u.id, u]));

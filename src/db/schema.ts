@@ -230,8 +230,24 @@ export const attachments = pgTable("attachments", {
   contentType: text("content_type"),
   size: integer("size").notNull().default(0),
   uploaderId: uuid("uploader_id").notNull().references(() => users.id),
+  /** Set when someone deletes the file; it stays recoverable for 30 days. */
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  deletedById: uuid("deleted_by_id"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("attachments_parent_idx").on(t.parentType, t.parentId)]);
+
+/** One row per backup attempt, so admins can see backups are actually happening. */
+export const backupRuns = pgTable("backup_runs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  kind: text("kind").notNull(), // nightly | manual
+  pathname: text("pathname"),
+  bytes: integer("bytes").notNull().default(0),
+  rows: integer("rows").notNull().default(0),
+  files: integer("files").notNull().default(0),
+  ok: boolean("ok").notNull(),
+  error: text("error"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 /** Who changed what on a task, for the history tab. */
 export const taskEvents = pgTable("task_events", {

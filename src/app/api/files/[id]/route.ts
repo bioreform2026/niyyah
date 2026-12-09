@@ -12,7 +12,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) return new Response("Not found", { status: 404 });
   const [a] = await db.select().from(schema.attachments).where(eq(schema.attachments.id, id));
-  if (!a) return new Response("Not found", { status: 404 });
+  if (!a || (a.deletedAt && me.role !== "admin")) return new Response("Not found", { status: 404 });
   const file = await get(a.url, { access: "private" });
   if (!file) return new Response("Not found", { status: 404 });
   const type = a.contentType && /^[\w.+-]+\/[\w.+-]+$/.test(a.contentType) ? a.contentType : "application/octet-stream";

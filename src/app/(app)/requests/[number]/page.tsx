@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import clsx from "clsx";
 import { ChevronLeft, CircleDot, Target } from "lucide-react";
 import { db, schema } from "@/db";
@@ -22,7 +22,7 @@ export default async function RequestPage({ params }: { params: Promise<{ number
   const [r] = await db.select().from(schema.requests).where(eq(schema.requests.number, n));
   if (!r) notFound();
   const [team, krs, comments, files] = await Promise.all([getTeam(true), getKrOptions(), getComments("request", r.id),
-    db.select().from(schema.attachments).where(and(eq(schema.attachments.parentType, "request"), eq(schema.attachments.parentId, r.id))).orderBy(asc(schema.attachments.createdAt))]);
+    db.select().from(schema.attachments).where(and(eq(schema.attachments.parentType, "request"), eq(schema.attachments.parentId, r.id), isNull(schema.attachments.deletedAt))).orderBy(asc(schema.attachments.createdAt))]);
   const [task] = r.taskId ? await db.select().from(schema.tasks).where(eq(schema.tasks.id, r.taskId)) : [];
   const byId = new Map(team.map((u) => [u.id, u]));
   const from = byId.get(r.fromId), to = byId.get(r.toId);

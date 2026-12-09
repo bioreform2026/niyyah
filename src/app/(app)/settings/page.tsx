@@ -1,17 +1,74 @@
 import { Fragment } from "react";
+import { desc, isNotNull } from "drizzle-orm";
+import { db, schema } from "@/db";
 import { requireUser } from "@/lib/auth";
+import { backupStatus } from "@/lib/backup";
+import { BackupNow, RestoreFile } from "@/components/backup-client";
 import { SettingsForm, SignOutEverywhere } from "@/components/settings-client";
 import { PushSettings } from "@/components/push-toggle";
 
 export const metadata = { title: "Settings" };
 
+const size = (b: number) => (b < 1024 ? `${b} B` : b < 1048576 ? `${Math.round(b / 1024)} KB` : `${(b / 1048576).toFixed(1)} MB`);
+const when = (d: Date) => d.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
+
 export default async function SettingsPage() {
   const me = await requireUser();
+  const admin = me.role === "admin";
+  const [status, bin] = admin ? await Promise.all([
+    backupStatus(),
+    db.select().from(schema.attachments).where(isNotNull(schema.attachments.deletedAt)).orderBy(desc(schema.attachments.deletedAt)).limit(30),
+  ]) : [null, []];
+  const lastOk = status?.runs.find((r) => r.ok);
+  const lastRun = status?.runs[0];
+  const stale = !lastOk || Date.now() - lastOk.createdAt.getTime() > 36 * 3600_000;
   return (
     <div className="mx-auto max-w-[620px] px-5 py-7 md:px-8">
       <h1 className="mb-1 text-[24px] leading-7">Settings</h1>
       <p className="mb-5 text-ink-2">{me.email}</p>
       <SettingsForm name={me.name} city={me.city} madhab={me.madhab} faith={me.faithMode} />
+      {admin && status && (
+        <section className="mt-6 rounded-lg border border-line bg-surface p-5" aria-labelledby="bk-h">
+          <h2 id="bk-h" className="mb-1 text-[16px]">Backups</h2>
+          <p className="mb-3 text-ink-2">The whole database is backed up, encrypted, every night at 3:00 am. 30 daily and 12 monthly copies are kept. Attached files are copied too, and deleted files wait 30 days in the bin below.</p>
+          <div className={`mb-3 rounded-md px-3 py-2.5 ${stale ? "bg-urgent-soft" : "bg-success-soft"}`}>
+            {lastOk
+              ? <p><b className="font-semibold">Last backup: {when(lastOk.createdAt)}</b>, {size(lastOk.bytes)}, {lastOk.rows.toLocaleString("en-IN")} records{lastOk.files ? `, ${lastOk.files} new file copies` : ""}.</p>
+              : <p><b className="font-semibold">No backup has run yet.</b> Use Back up now to make the first one.</p>}
+            {lastRun && !lastRun.ok && <p className="mt-1 text-urgent">The latest attempt failed: {lastRun.error}</p>}
+            {stale && lastOk && <p className="mt-1 text-urgent">That's more than a day and a half ago. Check that the nightly job is running.</p>}
+          </div>
+          <BackupNow />
+          <details className="mt-4">
+            <summary className="cursor-pointer text-ink-2 hover:text-ink">Download a copy ({status.daily.length} daily, {status.monthly.length} monthly)</summary>
+            <p className="mt-2 text-[13px] text-ink-3">Downloads are decrypted .json.gz files. Keep one somewhere outside Vercel, like Google Drive, every month.</p>
+            <ul className="mt-2 divide-y divide-line rounded-md border border-line">
+              {[...status.monthly.map((f) => ({ ...f, kind: "Monthly" })), ...status.daily.map((f) => ({ ...f, kind: "Daily" }))].map((f) => (
+                <li key={f.pathname} className="flex items-center gap-3 px-3 py-2 text-[13px]">
+                  <span className={`lozenge ${f.kind === "Monthly" ? "lz-new" : "lz-default"}`}>{f.kind}</span>
+                  <span className="flex-1">{f.pathname.split("/").pop()?.replace(".nyb", "")}</span>
+                  <span className="text-ink-3">{size(f.size)}</span>
+                  <a className="text-forest hover:underline" href={`/api/backups?path=${encodeURIComponent(f.pathname)}`}>Download</a>
+                </li>
+              ))}
+            </ul>
+          </details>
+          {bin.length > 0 && (
+            <details className="mt-3">
+              <summary className="cursor-pointer text-ink-2 hover:text-ink">Deleted files bin ({bin.length})</summary>
+              <ul className="mt-2 divide-y divide-line rounded-md border border-line">
+                {bin.map((a) => (
+                  <li key={a.id} className="flex items-center gap-3 px-3 py-2 text-[13px]">
+                    <span className="flex-1 truncate">{a.name}</span>
+                    <span className="text-ink-3">deleted {when(a.deletedAt!)}</span>
+                    <RestoreFile id={a.id} />
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </section>
+      )}
       <section className="mt-6 rounded-lg border border-line bg-surface p-5">
         <h2 className="mb-3 text-[16px]">Security</h2>
         <SignOutEverywhere />

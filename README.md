@@ -41,3 +41,22 @@ npm run dev
 ```
 
 After changing `src/db/schema.ts`, run `npm run db:generate` and commit the new file in `drizzle/`.
+
+## Backups and restore
+
+**What's protected**
+- The whole database is exported every night at 3:00 am IST (`/api/cron/backup`), gzipped and encrypted with AES-256-GCM using `BACKUP_KEY`. 30 daily and 12 monthly copies are kept in the private Blob store under `backups/`.
+- Every attached file is copied once to `backups/files/`. Deleted files sit in a 30-day bin (Settings, Backups) before they are removed for good.
+- Admins see the last backup, can run one on demand, and can download any backup as a plain `.json.gz` (Settings, Backups). Download one each month and keep it outside Vercel, for example in Google Drive.
+- Neon's own instant restore covers the last 6 hours on the free plan.
+
+**Keep `BACKUP_KEY` in a password manager.** Vercel can't show a sensitive variable again, and encrypted backups can't be opened without it. Downloaded `.json.gz` copies don't need the key.
+
+**To restore** (into a fresh Neon branch first, check it, then point the app at it):
+```bash
+npm install
+BACKUP_KEY=... npx tsx scripts/restore.ts backup.nyb --to "postgres://...new-branch..."
+# or, from an admin download (no key needed):
+npx tsx scripts/restore.ts niyyah-2026-12-09-21-30.json.gz --to "postgres://..."
+```
+The script applies migrations, refuses to write into a database that already has users unless you add `--wipe`, restores every table in one transaction, and keeps ticket numbers counting on.

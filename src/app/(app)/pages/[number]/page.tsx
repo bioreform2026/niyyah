@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { FileText, FolderKanban, Plus, Target } from "lucide-react";
 import { db, schema } from "@/db";
 import { requireUser } from "@/lib/auth";
@@ -22,7 +22,7 @@ export default async function PagePage({ params, searchParams }: { params: Promi
     getTeam(true),
     db.select({ id: schema.pages.id, number: schema.pages.number, title: schema.pages.title, parentId: schema.pages.parentId }).from(schema.pages).where(eq(schema.pages.archived, false)).orderBy(asc(schema.pages.position), asc(schema.pages.createdAt)),
     db.select({ id: schema.pageVersions.id, title: schema.pageVersions.title, authorId: schema.pageVersions.authorId, createdAt: schema.pageVersions.createdAt }).from(schema.pageVersions).where(eq(schema.pageVersions.pageId, pg.id)).orderBy(desc(schema.pageVersions.createdAt)).limit(30),
-    db.select().from(schema.attachments).where(and(eq(schema.attachments.parentType, "page"), eq(schema.attachments.parentId, pg.id))).orderBy(asc(schema.attachments.createdAt)),
+    db.select().from(schema.attachments).where(and(eq(schema.attachments.parentType, "page"), eq(schema.attachments.parentId, pg.id), isNull(schema.attachments.deletedAt))).orderBy(asc(schema.attachments.createdAt)),
     getComments("page", pg.id),
     db.select({ id: schema.projects.id, name: schema.projects.name }).from(schema.projects).where(eq(schema.projects.archived, false)),
     db.select({ id: schema.objectives.id, title: schema.objectives.title, quarter: schema.objectives.quarter }).from(schema.objectives).where(eq(schema.objectives.archived, false)).orderBy(desc(schema.objectives.quarter)),

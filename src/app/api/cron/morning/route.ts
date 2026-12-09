@@ -1,8 +1,8 @@
-import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { and, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { pushTo } from "@/lib/push";
+import { cronAllowed } from "@/lib/cron";
 import { materializeRoutines } from "@/lib/routines";
 import { blockLabel, todayIn } from "@/lib/time";
 
@@ -13,9 +13,7 @@ const ORDER = ["fajr", "dhuhr", "asr", "maghrib", "isha"];
 
 /** Runs once each morning (see vercel.json). Sends each person a one-line plan for the day. */
 export async function GET(req: Request) {
-  const expected = Buffer.from(`Bearer ${process.env.CRON_SECRET ?? ""}`);
-  const given = Buffer.from(req.headers.get("authorization") ?? "");
-  if (!process.env.CRON_SECRET || given.length !== expected.length || !timingSafeEqual(given, expected)) {
+  if (!cronAllowed(req)) {
     return NextResponse.json({ error: "Not allowed" }, { status: 401 });
   }
   const people = await db.selectDistinct({ u: schema.users }).from(schema.users)

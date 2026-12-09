@@ -13,8 +13,8 @@ import { addDays, todayIn } from "./time";
 import { CITIES } from "./cities";
 import { describeRepeat, materializeRoutines } from "./routines";
 import { pushTo } from "./push";
+import { runBackup } from "./backup";
 import { TEMPLATES, type TemplateKey } from "./templates";
-import { del as delBlob } from "@vercel/blob";
 
 const { users, tasks, routines, checklistItems, requests, comments, notifications, salahLogs, dayLogs, objectives, keyResults, krCheckins } = schema;
 
@@ -727,9 +727,26 @@ export async function deleteAttachment(id: string) {
   const [a] = await db.select().from(schema.attachments).where(eq(schema.attachments.id, id));
   if (!a) return;
   if (me.role !== "admin" && a.uploaderId !== me.id) deny("Only the person who uploaded it or an admin can remove this file");
-  await db.delete(schema.attachments).where(eq(schema.attachments.id, id));
-  after(async () => { try { await delBlob(a.url); } catch {} });
+  // into the bin for 30 days; the nightly backup removes it for good after that
+  await db.update(schema.attachments).set({ deletedAt: new Date(), deletedById: me.id }).where(eq(schema.attachments.id, id));
   await audit(me.id, "attachment.deleted", a.name);
+  refresh();
+}
+
+/* ---------------- backups (admin) ---------------- */
+
+export async function backupNow() {
+  const me = await requireAdmin();
+  const r = await runBackup("manual");
+  await audit(me.id, r.ok ? "backup.manual" : "backup.failed", r.ok ? r.pathname : r.error);
+  refresh();
+  return r.ok ? { ok: true } : { error: `Backup failed: ${r.error}` };
+}
+
+export async function restoreAttachment(id: string) {
+  const me = await requireAdmin();
+  await db.update(schema.attachments).set({ deletedAt: null, deletedById: null }).where(eq(schema.attachments.id, id));
+  await audit(me.id, "attachment.restored", id);
   refresh();
 }
 
