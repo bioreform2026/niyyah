@@ -43,6 +43,13 @@
       "when": 1796791068661,
       "tag": "0005_backups",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796791869118,
+      "tag": "0006_offsite",
+      "breakpoints": true
     }
   ]
 }

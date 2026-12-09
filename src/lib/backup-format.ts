@@ -29,7 +29,11 @@ function key() {
 }
 
 export function encode(doc: BackupDoc) {
-  const plain = gzipSync(Buffer.from(JSON.stringify(doc)), { level: 9 });
+  return encryptBytes(gzipSync(Buffer.from(JSON.stringify(doc)), { level: 9 }));
+}
+
+/** Same envelope for any bytes (used for off-site copies of attached files). */
+export function encryptBytes(plain: Buffer) {
   const iv = randomBytes(12);
   const c = createCipheriv("aes-256-gcm", key(), iv);
   const body = Buffer.concat([c.update(plain), c.final()]);

@@ -1,8 +1,9 @@
 import "server-only";
-import { and, desc, isNotNull, lt, sql } from "drizzle-orm";
+import { and, desc, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { TABLES, encode, type BackupDoc } from "./backup-format";
-import { copyFile, listFiles, putFile, removeFiles } from "./store";
+import { TABLES, encode, encryptBytes, type BackupDoc } from "./backup-format";
+import { offsiteConfigured, offsitePut } from "./offsite";
+import { copyFile, listFiles, putFile, readFile, removeFiles } from "./store";
 
 const KEEP_DAILY = 30, KEEP_MONTHLY = 12, BIN_DAYS = 30;
 
@@ -32,10 +33,15 @@ export async function runBackup(kind: "nightly" | "manual") {
 
     await prune("backups/daily/", KEEP_DAILY);
     await prune("backups/monthly/", KEEP_MONTHLY);
-    const files = await protectFiles();
 
-    await db.insert(schema.backupRuns).values({ kind, pathname: daily, bytes: file.length, rows, files, ok: true });
-    return { ok: true as const, pathname: daily, bytes: file.length, rows, files };
+    // the same encrypted file goes to a second provider; a failure here is recorded, not hidden
+    let offsite: string;
+    try { offsite = await offsitePut(`app/daily/${stamp}.nyb`, file); }
+    catch (e) { offsite = e instanceof Error ? e.message.slice(0, 300) : "Off-site upload failed"; }
+
+    const files = await protectFiles();
+    await db.insert(schema.backupRuns).values({ kind, pathname: daily, bytes: file.length, rows, files, ok: true, offsite });
+    return { ok: true as const, pathname: daily, bytes: file.length, rows, files, offsite };
   } catch (e) {
     const error = e instanceof Error ? e.message.slice(0, 500) : "Unknown error";
     await db.insert(schema.backupRuns).values({ kind, ok: false, error }).catch(() => {});
@@ -57,6 +63,18 @@ async function protectFiles() {
     const to = `backups/files/${a.id}`;
     if (have.has(to)) continue;
     try { if (await copyFile(a.url, to)) made++; } catch { /* retried next night */ }
+  }
+  // and each file once to R2, encrypted like the database backups
+  if (offsiteConfigured()) {
+    const pending = await db.select({ id: schema.attachments.id }).from(schema.attachments).where(isNull(schema.attachments.offsiteAt)).limit(200);
+    for (const a of pending) {
+      try {
+        const body = await readFile(`backups/files/${a.id}`);
+        if (!body) continue;
+        await offsitePut(`files/${a.id}.enc`, encryptBytes(body));
+        await db.update(schema.attachments).set({ offsiteAt: new Date() }).where(sql`${schema.attachments.id} = ${a.id}`);
+      } catch { /* retried next night */ }
+    }
   }
   // files deleted more than 30 days ago are removed for good, with their copies
   const expired = await db.select().from(schema.attachments)

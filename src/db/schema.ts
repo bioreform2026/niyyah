@@ -233,6 +233,8 @@ export const attachments = pgTable("attachments", {
   /** Set when someone deletes the file; it stays recoverable for 30 days. */
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
   deletedById: uuid("deleted_by_id"),
+  /** When the off-site copy of this file was made. */
+  offsiteAt: timestamp("offsite_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("attachments_parent_idx").on(t.parentType, t.parentId)]);
 
@@ -245,6 +247,8 @@ export const backupRuns = pgTable("backup_runs", {
   rows: integer("rows").notNull().default(0),
   files: integer("files").notNull().default(0),
   ok: boolean("ok").notNull(),
+  /** Off-site copy: "ok", "off" (not configured) or the error. */
+  offsite: text("offsite"),
   error: text("error"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

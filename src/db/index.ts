@@ -18,7 +18,7 @@ function create(): DB {
     const host = new URL(url).hostname;
     const region = host.split(".").find((p) => /^[a-z]{2}-[a-z]+-\d$/.test(p)) ?? host;
     const t = Date.now();
-    client`select 1`.then(() => console.log(`[db] neon region=${region} function region=${process.env.VERCEL_REGION ?? "local"} round trip=${Date.now() - t}ms`)).catch(() => {});
+    client`select current_setting('server_version') as v`.then((r) => console.log(`[db] neon region=${region} postgres=${(r[0] as { v: string }).v} function region=${process.env.VERCEL_REGION ?? "local"} round trip=${Date.now() - t}ms`)).catch(() => {});
     return drizzleNeon(client, { schema }) as unknown as DB;
   }
   return drizzlePg(postgres(url, { prepare: false, max: 5 }), { schema });
