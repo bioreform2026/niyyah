@@ -1,3 +1,5 @@
+import { CalendarCheck } from "lucide-react";
+import { PageHeader } from "@/components/page-header";
 import Link from "next/link";
 import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import clsx from "clsx";
@@ -62,17 +64,18 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
 
   return (
     <div className="mx-auto max-w-[1080px] px-5 py-7 md:px-8">
-      <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-[24px] leading-7">Weekly review</h1>
-          <p className="text-ink-2">{label}: {prettyDate(start)} to {prettyDate(addDays(end, -1))}</p>
-        </div>
-        <div className="flex items-center gap-1">
+      <PageHeader title="Weekly review" icon={<CalendarCheck />} tone="amber"
+        sub={<>{label}: {prettyDate(start)} to {prettyDate(addDays(end, -1))}. What got done, what slipped, and how the goals moved.</>}
+        guide={{ id: "review", scene: "review", steps: [
+          { title: "Look back", text: "Read what each person finished and what's overdue. No status meeting needed." },
+          { title: "Check the goals", text: "See which key results moved this week and which are at risk." },
+          { title: "Plan the next week", text: "Move or reassign what slipped, then set next week's one or two priorities." },
+        ] }}
+        actions={<div className="flex items-center gap-1">
           <Link href={`/review?w=${w - 1}`} className="btn btn-line h-8 px-2" aria-label="Previous week"><ChevronLeft size={16} /></Link>
           {w < 0 && <Link href="/review" className="btn btn-line h-8">This week</Link>}
           {w < 0 && <Link href={`/review?w=${w + 1}`} className="btn btn-line h-8 px-2" aria-label="Next week"><ChevronRight size={16} /></Link>}
-        </div>
-      </header>
+        </div>} />
 
       <section className="mb-8 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line md:grid-cols-4" aria-label="Summary">
         <Stat n={done.length} label="tasks done" />

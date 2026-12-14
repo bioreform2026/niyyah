@@ -1,3 +1,5 @@
+import { ListChecks } from "lucide-react";
+import { PageHeader } from "@/components/page-header";
 import Link from "next/link";
 import { and, asc, desc, eq, ilike, isNull, ne, or, sql, gte, type SQL } from "drizzle-orm";
 import clsx from "clsx";
@@ -62,13 +64,17 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
 
   return (
     <div className="mx-auto max-w-[1180px] px-5 py-7 md:px-8">
-      <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-[24px] leading-7">Tasks</h1>
-        <div className="flex gap-2">
-          <a href="/api/export/tasks" className="btn btn-line" download><Download size={15} /> Export CSV</a>
+      <PageHeader title="Tasks" icon={<ListChecks />} tone="green"
+        sub="Everything the team is doing, in one list or on a board. Filter by person, project or due date."
+        guide={{ id: "tasks", scene: "tasks", steps: [
+          { title: "Add in one line", text: "Press C or tap +. Write “Send samples fri 5pm @azhar !high” and Niyyah fills in the rest." },
+          { title: "Break it down", text: "Open a task to add sub-tasks, a checklist, files and comments. Progress fills as steps get done." },
+          { title: "Tick, swipe, snooze", text: "Tick the circle when done. On a phone, swipe right to finish or left to snooze." },
+        ] }}
+        actions={<>
+          <a href="/api/export/tasks" className="btn btn-line hidden sm:inline-flex" download><Download size={15} /> Export CSV</a>
           <ComposeButton className="btn btn-primary"><Plus size={15} /> New task</ComposeButton>
-        </div>
-      </header>
+        </>} />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="flex gap-5 border-b-2 border-line" role="tablist">
@@ -112,7 +118,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
           </div>
         ) : <Empty title="No routines yet.">Create a task and set Repeat to make one. It will show up on Today on the days it runs.</Empty>
       ) : !all.length ? (
-        <Empty title={sp.q ? `No tasks match “${sp.q}”.` : scope === "delegated" ? "You haven't handed anything off yet." : "Nothing here yet."}>
+        <Empty scene="tasks" title={sp.q ? `No tasks match “${sp.q}”.` : scope === "delegated" ? "You haven't handed anything off yet." : "Nothing here yet."}>
           Press <kbd>C</kbd> anywhere to add a task.
         </Empty>
       ) : view === "board" ? <Board tasks={all} /> : (
@@ -121,9 +127,9 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
             const items = all.filter((t) => t.status === s);
             if (!items.length) return null;
             return (
-              <section key={s}>
-                <h2 className="mb-1 border-b border-line-2 px-2 pb-1.5 text-[15px] font-semibold">{label} <span className="font-normal text-ink-3">{items.length}</span></h2>
-                {items.map((t) => <TaskRow key={t.id} t={t} />)}
+              <section key={s} className="card overflow-hidden">
+                <h2 className="border-b border-line-2 px-4 py-2.5 text-[15px] font-semibold">{label} <span className="font-normal text-ink-3">{items.length}</span></h2>
+                <div className="p-1">{items.map((t) => <TaskRow key={t.id} t={t} />)}</div>
               </section>
             );
           })}

@@ -7,13 +7,14 @@ import clsx from "clsx";
 import { Command } from "cmdk";
 import {
   Sun, ListChecks, CalendarCheck, CalendarDays, MessagesSquare, Target, Users, Inbox, Settings, Plus, Search, LogOut,
-  CircleDot, MessageSquareMore, LifeBuoy, FileText, FolderKanban, Bell, ChevronDown, Menu as MenuIcon, X, Orbit, Sparkles,
+  CircleDot, MessageSquareMore, LifeBuoy, FileText, FolderKanban, Bell, ChevronDown, Menu as MenuIcon, X, Orbit, Sparkles, CircleHelp,
 } from "lucide-react";
 import { Avatar, Menu, MenuItem, Modal, Toaster, compose } from "./ui";
 import { Composer } from "./composer";
 import { NativeBridge } from "./native-bridge";
 import { Assistant, askNiyyah } from "./assistant";
 import { QuickButton } from "./quick-button";
+import { WelcomeTour } from "./welcome-tour";
 import { AppUpdate } from "./app-client";
 import { logout } from "@/lib/actions";
 import type { Member, KrOption, ProjectOption } from "@/lib/queries";
@@ -118,25 +119,27 @@ export function AppShell({ me, team, krs, projects, counts, prayers, children }:
   const count = (k?: Item["count"]) => (k ? counts[k] : 0);
 
   const sidebar = (
-    <nav aria-label="Main" className="flex h-full flex-col overflow-y-auto px-2 py-3">
+    <nav aria-label="Main" className="flex h-full flex-col overflow-y-auto px-3 py-4">
       {SECTIONS.map((s, i) => (
-        <div key={i} className={i ? "mt-4" : ""}>
-          {s.title && <p className="mb-1 px-3 text-xs font-semibold text-ink-3">{s.title}</p>}
+        <div key={i} className={i ? "mt-5" : ""}>
+          {s.title && <p className="mb-1.5 px-3 text-[12px] font-semibold text-ink-3">{s.title}</p>}
           {s.items.map(({ href, label, icon: Icon, count: c }) => (
             <Link key={href} href={href} aria-current={active(href) ? "page" : undefined}
-              className={clsx("relative flex h-8 items-center gap-3 rounded-sm px-3 transition-colors",
-                active(href) ? "bg-sage font-medium text-forest" : "text-ink-2 hover:bg-line-2 hover:text-ink")}>
-              {active(href) && <span className="absolute inset-y-1.5 left-0 w-0.5 rounded bg-forest" aria-hidden />}
-              <Icon size={16} />
+              className={clsx("relative flex h-9 items-center gap-3 rounded-lg px-3 transition-colors",
+                active(href) ? "bg-sage font-semibold text-forest" : "text-ink-2 hover:bg-[#F0F4F2] hover:text-ink")}>
+              <Icon size={18} strokeWidth={active(href) ? 2.2 : 1.8} />
               <span className="flex-1">{label}</span>
               {count(c) > 0 && <span className="min-w-5 rounded-full bg-forest px-1.5 text-center text-[11px] font-bold leading-4 text-white">{count(c)}</span>}
             </Link>
           ))}
         </div>
       ))}
-      <div className="mt-auto pt-4">
+      <div className="mt-auto space-y-2 pt-4">
+        <button onClick={() => window.dispatchEvent(new Event("niyyah:tour"))} className="flex h-9 w-full items-center gap-3 rounded-lg px-3 text-ink-2 hover:bg-[#F0F4F2] hover:text-ink">
+          <CircleHelp size={18} strokeWidth={1.8} /> Take the tour
+        </button>
         {me.faithMode && next && (
-          <div className={clsx("mx-1 rounded-md px-3 py-2.5", next.mins <= 15 ? "bg-dawn-soft" : "bg-paper")}>
+          <div className={clsx("rounded-xl px-3 py-2.5", next.mins <= 15 ? "bg-dawn-soft" : "bg-paper")}>
             <p className="text-xs text-ink-3">Next salah</p>
             <p className="font-medium">{next.name} <span className="font-normal text-ink-2">{inText(next.mins)}</span></p>
             {next.mins <= 15 && <p className="mt-0.5 text-xs text-warn-text">Time to wrap up what you're on.</p>}
@@ -153,14 +156,14 @@ export function AppShell({ me, team, krs, projects, counts, prayers, children }:
         <button className="btn btn-quiet h-8 w-8 px-0 md:hidden" aria-label="Open menu" onClick={() => setDrawer(true)}><MenuIcon size={18} /></button>
         <Link href="/" className="flex items-center gap-2 rounded-sm px-1.5 py-1 hover:bg-line-2" aria-label="Niyyah home">
           <Logo />
-          <span className="hidden text-[15px] font-semibold sm:inline">Niyyah</span>
+          <span className="hidden leading-tight sm:block"><span className="block text-[15px] font-bold tracking-[-0.01em]">Niyyah</span><span className="block text-[11px] text-ink-3">BioReform</span></span>
         </Link>
         <div className="flex min-w-0 flex-1 justify-center px-1 md:px-2">
           <button onClick={() => setPalette(true)} className="flex h-8 w-full min-w-0 max-w-[560px] items-center gap-2 rounded-sm border border-input bg-surface px-2.5 text-ink-3 hover:bg-paper">
             <Search size={15} className="flex-none" /><span className="flex-1 truncate text-left"><span className="md:hidden">Search</span><span className="hidden md:inline">Search tasks, pages, requests</span></span><kbd className="hidden sm:inline-grid">⌘K</kbd>
           </button>
         </div>
-        <button onClick={() => askNiyyah()} className="btn h-8 flex-none gap-1.5 bg-gradient-to-br from-[#1868DB] to-[#803FA5] px-2 text-white hover:opacity-90 md:px-2.5" aria-label="Ask Niyyah" title="Ask Niyyah (A)"><Sparkles size={15} /><span className="hidden lg:inline">Ask</span></button>
+        <button onClick={() => askNiyyah()} className="btn h-8 flex-none gap-1.5 bg-gradient-to-br from-[#0B7A5E] to-[#4B4FB8] px-2 text-white shadow-[0_1px_2px_#4B4FB840] hover:brightness-110 md:px-2.5" aria-label="Ask Niyyah" title="Ask Niyyah (A)"><Sparkles size={15} /><span className="hidden lg:inline">Ask</span></button>
         <div className="hidden md:block"><Menu label="Create" trigger={({ toggle, open }) => (
           <div className="flex">
             <button className="btn btn-primary rounded-r-none pr-2.5" onClick={() => compose({ kind: "task" })}><Plus size={16} /><span className="hidden sm:inline">Create</span></button>
@@ -196,7 +199,7 @@ export function AppShell({ me, team, krs, projects, counts, prayers, children }:
 
       <AppUpdate />
       <div className="flex flex-1">
-        <aside className="sticky top-12 hidden h-[calc(100dvh-48px)] w-60 flex-none border-r border-line bg-surface md:block">{sidebar}</aside>
+        <aside className="sticky top-12 hidden h-[calc(100dvh-48px)] w-64 flex-none border-r border-line bg-surface md:block">{sidebar}</aside>
         <main className="min-w-0 flex-1 overflow-x-clip pb-24 md:pb-0">{children}</main>
       </div>
 
@@ -232,6 +235,7 @@ export function AppShell({ me, team, krs, projects, counts, prayers, children }:
       <NativeBridge />
       <Assistant meName={me.name} today={me.today} faith={me.faithMode} />
       <QuickButton />
+      <WelcomeTour faith={me.faithMode} name={me.name} />
       <Palette open={palette} onClose={() => setPalette(false)} />
     </div>
   );
@@ -240,9 +244,9 @@ export function AppShell({ me, team, krs, projects, counts, prayers, children }:
 export function Logo({ size = 24 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden>
-      <rect width="64" height="64" rx="12" fill="#1868DB" />
+      <rect width="64" height="64" rx="12" fill="#0B7A5E" />
       <path d="M13 43a19 19 0 0 1 38 0" fill="none" stroke="#fff" strokeWidth="5" strokeLinecap="round" />
-      <circle cx="40" cy="26" r="5.5" fill="#FBC828" />
+      <circle cx="40" cy="26" r="5.5" fill="#F2B544" />
     </svg>
   );
 }

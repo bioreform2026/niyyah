@@ -18,7 +18,7 @@ export function DayArc({ blocks, faith, sunrise }: { blocks: B[]; faith: boolean
   const dh = pct(blocks[1].start), as = pct(blocks[2].start), mg = pct(blocks[3].start), is = pct(blocks[4].start);
   const sky = `linear-gradient(90deg,
     #24345F 0%, #3B4A7A ${Math.max(0, sr - 9)}%, #E3B967 ${sr}%, #F3E2BE ${sr + 5}%,
-    #DCEAF0 ${(sr + dh) / 2}%, #CFE3EE ${dh}%, #D7E7EA ${as - 4}%, #F1DDB0 ${as + (mg - as) * 0.55}%,
+    #E3EFEA ${(sr + dh) / 2}%, #D6EAE2 ${dh}%, #DCEBE6 ${as - 4}%, #F1DDB0 ${as + (mg - as) * 0.55}%,
     #E7A978 ${mg - 1.5}%, #8E5D74 ${mg + 3}%, #3A3E6A ${(mg + is) / 2}%, #1E2747 ${is}%, #161D36 100%)`;
 
   const p = now ? pos(now) : null;

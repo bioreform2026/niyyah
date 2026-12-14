@@ -83,7 +83,7 @@ export function Assistant({ meName, today, faith }: { meName: string; today: str
       <div className="absolute inset-0 bg-[#050C1F75] md:hidden" onClick={() => setOpen(false)} />
       <div className="sheet-up absolute inset-x-0 bottom-0 flex h-[88dvh] flex-col rounded-t-xl bg-surface shadow-[var(--shadow-overlay)] md:inset-0 md:h-auto md:rounded-none md:border-l md:border-line">
         <header className="flex items-center gap-2.5 border-b border-line px-4 py-3">
-          <span className="grid h-8 w-8 place-items-center rounded-md bg-gradient-to-br from-[#1868DB] to-[#803FA5] text-white"><Sparkles size={16} /></span>
+          <span className="grid h-8 w-8 place-items-center rounded-md bg-gradient-to-br from-[#0B7A5E] to-[#4B4FB8] text-white"><Sparkles size={16} /></span>
           <div className="min-w-0 flex-1">
             <p className="font-semibold leading-tight">Ask Niyyah</p>
             <p className="text-[12px] text-ink-3">Ask about your work, or say what needs doing</p>
@@ -99,7 +99,7 @@ export function Assistant({ meName, today, faith }: { meName: string; today: str
               <p className="mb-4 text-ink-2">Ask anything about tasks, goals or requests, or list a few things and I'll draft them as tasks for you to add.</p>
               <div className="space-y-2">
                 {STARTERS.map((s) => (
-                  <button key={s} onClick={() => send(s)} className="block w-full rounded-md border border-line px-3 py-2.5 text-left text-ink-2 hover:border-[#8FB8F6] hover:bg-[#E9F2FE] hover:text-ink">{s}</button>
+                  <button key={s} onClick={() => send(s)} className="block w-full rounded-md border border-line px-3 py-2.5 text-left text-ink-2 hover:border-[#8FD1B7] hover:bg-[#E1F3EC] hover:text-ink">{s}</button>
                 ))}
               </div>
             </div>
@@ -149,7 +149,7 @@ const LOOKING: Record<string, string> = {
 
 function Message({ m, today }: { m: UIMessage; today: string }) {
   if (m.role === "user") {
-    return <div className="ml-10 rounded-lg rounded-br-sm bg-[#E9F2FE] px-3 py-2 text-ink">{m.parts.map((p, i) => (p.type === "text" ? <Fragment key={i}>{p.text}</Fragment> : null))}</div>;
+    return <div className="ml-10 rounded-lg rounded-br-sm bg-[#E1F3EC] px-3 py-2 text-ink">{m.parts.map((p, i) => (p.type === "text" ? <Fragment key={i}>{p.text}</Fragment> : null))}</div>;
   }
   return (
     <div className="space-y-2">
@@ -215,7 +215,7 @@ function Drafts({ drafts, today }: { drafts: Draft[]; today: string }) {
       <ul className="divide-y divide-line">
         {list.map((d, i) => (
           <li key={i} className="flex items-start gap-2.5 px-3 py-2.5">
-            <span className={clsx("mt-0.5 grid h-4 w-4 flex-none place-items-center rounded-full border-2", added ? "border-[#22A06B] bg-[#22A06B] text-white" : "border-ink-3/60")}>{added && <Check size={10} strokeWidth={3} />}</span>
+            <span className={clsx("mt-0.5 grid h-4 w-4 flex-none place-items-center rounded-full border-2", added ? "border-[#1E9E6A] bg-[#1E9E6A] text-white" : "border-ink-3/60")}>{added && <Check size={10} strokeWidth={3} />}</span>
             <div className="min-w-0 flex-1">
               {added ? <Link href={`/tasks/${added[i]}`} className="font-medium text-ink hover:underline">{d.title}</Link> : (
                 <input className="w-full bg-transparent font-medium text-ink outline-none bare-input" value={d.title} aria-label="Task title"
@@ -270,7 +270,7 @@ function Changes({ changes, today }: { changes: Change[]; today: string }) {
         {changes.map((c, i) => (
           <li key={i} className="px-3 py-2.5">
             <p className="font-medium text-ink">{c.number ? <Link href={`/tasks/${c.number}`} className="hover:underline">{c.title}</Link> : c.ref}</p>
-            <p className={clsx("text-[12px]", c.error ? "text-urgent" : done ? "text-[#216E4E]" : "text-ink-3")}>{c.error ?? `${done ? "Done: " : ""}${describe(c)}`}</p>
+            <p className={clsx("text-[12px]", c.error ? "text-urgent" : done ? "text-[#1F6B47]" : "text-ink-3")}>{c.error ?? `${done ? "Done: " : ""}${describe(c)}`}</p>
           </li>
         ))}
       </ul>

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState as useStateClient } from "react";
 import clsx from "clsx";
 import { X } from "lucide-react";
 import { PRIORITY } from "@/lib/labels";
+import { Illustration, type Scene } from "./illustrations";
 export { PRIORITY };
 
 export function Avatar({ user, size = 22 }: { user?: { name: string; color: string } | null; size?: number }) {
@@ -77,8 +78,8 @@ export function Toaster() {
       {items.map((t) => (
         <div key={t.id} role="status" className={clsx("toast-in pointer-events-auto flex max-w-[420px] items-center gap-3 rounded-md px-4 py-2.5 text-[14px] text-white shadow-[var(--shadow-overlay)]", t.tone === "error" ? "bg-[#AE2E24]" : "bg-[#292A2E]")}>
           <span className="min-w-0 flex-1">{t.text}</span>
-          {t.href && <a href={t.href} className="font-semibold text-[#8FB8F6] hover:underline" onClick={() => drop(t.id)}>Open</a>}
-          {t.action && <button className="font-semibold text-[#8FB8F6] hover:underline" onClick={async () => { drop(t.id); await t.action!.run(); }}>{t.action.label}</button>}
+          {t.href && <a href={t.href} className="font-semibold text-[#8FD1B7] hover:underline" onClick={() => drop(t.id)}>Open</a>}
+          {t.action && <button className="font-semibold text-[#8FD1B7] hover:underline" onClick={async () => { drop(t.id); await t.action!.run(); }}>{t.action.label}</button>}
         </div>
       ))}
     </div>
@@ -94,9 +95,16 @@ export function ModalHead({ title, onClose }: { title: string; onClose: () => vo
   );
 }
 
-export function Empty({ title, children }: { title: string; children?: React.ReactNode }) {
+export function Empty({ title, children, scene }: { title: string; children?: React.ReactNode; scene?: Scene }) {
+  if (scene) return (
+    <div className="card flex flex-col items-center px-6 py-10 text-center">
+      <Illustration scene={scene} size={160} className="rise" />
+      <p className="mt-3 text-[17px] font-semibold text-ink">{title}</p>
+      {children && <div className="mt-1 max-w-md text-ink-2">{children}</div>}
+    </div>
+  );
   return (
-    <div className="rounded-lg bg-paper px-6 py-10 text-center">
+    <div className="rounded-lg bg-paper px-6 py-8 text-center">
       <p className="font-semibold text-ink">{title}</p>
       {children && <div className="mt-1 text-ink-3">{children}</div>}
     </div>
@@ -155,30 +163,6 @@ export function Lozenge({ tone = "default", children }: { tone?: "default" | "in
   return <span className={`lozenge lz-${tone}`}>{children}</span>;
 }
 
-/** Confluence page header: breadcrumbs, title, actions. */
-export function PageHeader({ crumbs, title, sub, actions }: { crumbs?: { label: string; href?: string }[]; title: React.ReactNode; sub?: React.ReactNode; actions?: React.ReactNode }) {
-  return (
-    <header className="mb-6">
-      {crumbs && crumbs.length > 0 && (
-        <nav aria-label="Breadcrumb" className="mb-2 flex flex-wrap items-center gap-1 text-[13px] text-ink-3">
-          {crumbs.map((c, i) => (
-            <span key={i} className="flex items-center gap-1">
-              {c.href ? <a href={c.href} className="hover:text-ink hover:underline">{c.label}</a> : <span>{c.label}</span>}
-              {i < crumbs.length - 1 && <span aria-hidden className="px-0.5">/</span>}
-            </span>
-          ))}
-        </nav>
-      )}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-[24px] leading-7">{title}</h1>
-          {sub && <div className="mt-1 text-ink-2">{sub}</div>}
-        </div>
-        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
-      </div>
-    </header>
-  );
-}
 
 /**
  * A ring that fills with progress. Colour moves from blue (started) to green (done);
@@ -188,7 +172,7 @@ export function ProgressRing({ value, size = 40, stroke = 4, label, showPct = tr
   const v = Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
-  const color = tone ?? (v >= 1 ? "#22A06B" : v >= 0.66 ? "#1868DB" : v > 0 ? "#357DE8" : "#B7B9BE");
+  const color = tone ?? (v >= 1 ? "#1E9E6A" : v >= 0.66 ? "#0B7A5E" : v > 0 ? "#2E9A78" : "#B7B9BE");
   return (
     <span className={clsx("relative inline-grid flex-none place-items-center", className)} style={{ width: size, height: size }} role="img" aria-label={label ?? `${Math.round(v * 100)}% done`}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">

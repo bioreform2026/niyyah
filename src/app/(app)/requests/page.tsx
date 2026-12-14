@@ -1,3 +1,5 @@
+import { MessagesSquare } from "lucide-react";
+import { PageHeader } from "@/components/page-header";
 import Link from "next/link";
 import { and, desc, eq, ne, or, type SQL } from "drizzle-orm";
 import clsx from "clsx";
@@ -30,16 +32,17 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="mx-auto max-w-[1080px] px-5 py-7 md:px-8">
-      <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-[24px] leading-7">Requests</h1>
-          <p className="text-ink-2">Ask someone for an update or raise a ticket. Replies land here and in their inbox.</p>
-        </div>
-        <div className="flex gap-2">
+      <PageHeader title="Requests" icon={<MessagesSquare />} tone="teal"
+        sub="Ask someone for an update or raise a ticket, instead of chasing on WhatsApp. Replies land here and in their inbox."
+        guide={{ id: "requests", scene: "requests", steps: [
+          { title: "Ask, don't chase", text: "“Ask for update” sends a question to one person, with a due date if it matters." },
+          { title: "They reply here", text: "Their answer shows up in your inbox and on Today, under “Replied”." },
+          { title: "Turn it into work", text: "If a request needs doing, make it a task with one tap. Close it when you're satisfied." },
+        ] }}
+        actions={<>
           <ComposeButton kind="request" defaults={{ reqType: "ticket" }} className="btn btn-line"><LifeBuoy size={15} /> Raise ticket</ComposeButton>
           <ComposeButton kind="request" defaults={{ reqType: "update" }} className="btn btn-primary"><Plus size={15} /> Ask for update</ComposeButton>
-        </div>
-      </header>
+        </>} />
       <div className="mb-4 flex items-center gap-2">
         <div className="flex gap-5 border-b-2 border-line" role="tablist">
           {TABS.map(([t, l]) => (
@@ -50,7 +53,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
         <Link href={`/requests?tab=${tab}${showClosed ? "" : "&closed=1"}`} className="ml-auto text-[13px] text-ink-3 hover:text-ink">{showClosed ? "Hide closed" : "Show closed"}</Link>
       </div>
       {!rows.length ? (
-        <Empty title={tab === "inbox" ? "No one is waiting on you." : "No open requests."}>Press <kbd>U</kbd> to ask someone for an update.</Empty>
+        <Empty scene="requests" title={tab === "inbox" ? "No one is waiting on you." : "No open requests."}>Press <kbd>U</kbd> to ask someone for an update.</Empty>
       ) : (
         <div className="overflow-hidden rounded-lg border border-line bg-surface">
           {rows.map((r) => {

@@ -49,7 +49,7 @@ export function QuickButton() {
   };
 
   const actions = [
-    { label: "Ask Niyyah", icon: Sparkles, run: () => askNiyyah(), tone: "bg-gradient-to-br from-[#1868DB] to-[#803FA5] text-white" },
+    { label: "Ask Niyyah", icon: Sparkles, run: () => askNiyyah(), tone: "bg-gradient-to-br from-[#0B7A5E] to-[#4B4FB8] text-white" },
     { label: "New task", icon: CircleDot, run: () => compose({ kind: "task" }) },
     { label: "Ask for an update", icon: MessageSquareMore, run: () => compose({ kind: "request", defaults: { reqType: "update" } }) },
     { label: "Today", icon: Sun, run: () => router.push("/") },
@@ -79,10 +79,10 @@ export function QuickButton() {
           onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { clearTimeout(hold.current); start.current = null; setDrag(null); }}
           onContextMenu={(e) => { e.preventDefault(); setMenu(true); }}
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); compose({ kind: "task" }); } }}
-          className={clsx("grid h-14 w-14 touch-none select-none place-items-center rounded-full bg-forest text-white shadow-[0_6px_20px_#1868DB55,0_2px_6px_#0000002a] transition-transform active:scale-95", menu && "rotate-45")}>
+          className={clsx("grid h-14 w-14 touch-none select-none place-items-center rounded-full bg-forest text-white shadow-[0_6px_20px_#0B7A5E55,0_2px_6px_#0000002a] transition-transform active:scale-95", menu && "rotate-45")}>
           {menu ? <X size={24} className="-rotate-45" /> : <Plus size={26} strokeWidth={2.4} />}
         </button>
-        <button onClick={() => setMenu((m) => !m)} className="absolute -right-1 -top-1 grid h-6 w-6 place-items-center rounded-full border-2 border-surface bg-gradient-to-br from-[#1868DB] to-[#803FA5] text-white" aria-label="More quick actions">
+        <button onClick={() => setMenu((m) => !m)} className="absolute -right-1 -top-1 grid h-6 w-6 place-items-center rounded-full border-2 border-surface bg-gradient-to-br from-[#0B7A5E] to-[#4B4FB8] text-white" aria-label="More quick actions">
           <Sparkles size={11} />
         </button>
       </div>

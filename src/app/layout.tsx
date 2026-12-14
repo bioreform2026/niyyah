@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import "@fontsource-variable/inter";
+import "@fontsource-variable/onest";
 import "@fontsource/amiri/arabic-400.css";
 import "./globals.css";
 
@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "Niyyah", statusBarStyle: "default" },
   icons: { apple: "/apple-touch-icon.png" },
 };
-export const viewport: Viewport = { themeColor: "#FFFFFF", interactiveWidget: "resizes-content", viewportFit: "cover" };
+export const viewport: Viewport = { themeColor: "#F3F6F4", interactiveWidget: "resizes-content", viewportFit: "cover" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

@@ -15,8 +15,8 @@
     "appendUserAgent": "NiyyahApp/1.0"
   },
   "plugins": {
-    "SplashScreen": { "launchShowDuration": 600, "backgroundColor": "#FFFFFF", "showSpinner": false, "androidScaleType": "CENTER_INSIDE" },
-    "LocalNotifications": { "smallIcon": "ic_stat_niyyah", "iconColor": "#1868DB" },
+    "SplashScreen": { "launchShowDuration": 600, "backgroundColor": "#F3F6F4", "showSpinner": false, "androidScaleType": "CENTER_INSIDE" },
+    "LocalNotifications": { "smallIcon": "ic_stat_niyyah", "iconColor": "#0B7A5E" },
     "BackgroundRunner": {
       "label": "in.bioreform.niyyah.sync",
       "src": "runners/background.js",

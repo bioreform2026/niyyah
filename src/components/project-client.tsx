@@ -6,7 +6,7 @@ import { Archive, Pencil, Plus } from "lucide-react";
 import { Modal, ModalHead } from "./ui";
 import { createProject, updateProject } from "@/lib/actions";
 
-const COLORS = ["#1868DB", "#216E4E", "#803FA5", "#AE2E24", "#206A83", "#9E4C00", "#5B7F24"];
+const COLORS = ["#0B7A5E", "#1F6B47", "#4B4FB8", "#AE2E24", "#206A83", "#9E4C00", "#5B7F24"];
 type F = { name: string; description: string; leadId: string; color: string; status: "active" | "paused" | "done"; targetDate: string };
 
 function Fields({ f, setF, team }: { f: F; setF: (f: F) => void; team: { id: string; name: string }[] }) {

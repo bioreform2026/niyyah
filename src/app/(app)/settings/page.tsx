@@ -1,3 +1,5 @@
+import { PageHeader } from "@/components/page-header";
+import { Settings as SettingsIcon } from "lucide-react";
 import { Fragment } from "react";
 import { and, desc, eq, gt, isNotNull, isNull } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -44,8 +46,7 @@ export default async function SettingsPage() {
   const stale = old || offsiteBad;
   return (
     <div className="mx-auto max-w-[620px] px-5 py-7 md:px-8">
-      <h1 className="mb-1 text-[24px] leading-7">Settings</h1>
-      <p className="mb-5 text-ink-2">{me.email}</p>
+      <PageHeader title="Settings" icon={<SettingsIcon />} tone="slate" sub={<>Signed in as {me.email}. Your profile, security, reminders and the phone app.</>} />
       <SettingsForm name={me.name} city={me.city} madhab={me.madhab} faith={me.faithMode} />
       {admin && status && (
         <section className="mt-6 rounded-lg border border-line bg-surface p-5" aria-labelledby="bk-h">

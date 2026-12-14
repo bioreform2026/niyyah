@@ -1,3 +1,5 @@
+import { Orbit } from "lucide-react";
+import { PageHeader } from "@/components/page-header";
 import Link from "next/link";
 import clsx from "clsx";
 import { requireUser } from "@/lib/auth";
@@ -16,17 +18,18 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
   const [tree, team] = await Promise.all([goalTree(quarter), getTeam()]);
   return (
     <div className="mx-auto max-w-[960px] px-5 py-7 md:px-8">
-      <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-[24px] leading-7">Goals map</h1>
-          <p className="mt-1 text-ink-2">Every objective, its key results and the work under them. Tick things off here and watch the rings fill.</p>
-        </div>
-        <div className="flex flex-wrap gap-1">
+      <PageHeader title="Goals map" icon={<Orbit />} tone="indigo"
+        sub="Every objective, the key results that prove it, and the work under them. Tick things off here and watch the rings fill."
+        guide={{ id: "goals", scene: "goals", steps: [
+          { title: "Objective", text: "What we want this quarter, in plain words. “Close the ₹1.5 crore round.”" },
+          { title: "Key results", text: "How we'll know. Numbers we check in on, or a set of tasks that must get done." },
+          { title: "Work", text: "Link tasks to a key result when you add them. As they and their sub-tasks finish, every ring above fills." },
+        ] }}
+        actions={<div className="flex flex-wrap gap-1">
           {all.map((q) => (
-            <Link key={q} href={`/goals?q=${q}`} className={clsx("rounded-sm px-2.5 py-1 text-[13px] font-medium", q === quarter ? "bg-sage text-forest" : "bg-line-2 text-ink-2 hover:text-ink")}>{q.replace("-", " ")}</Link>
+            <Link key={q} href={`/goals?q=${q}`} className={clsx("rounded-full px-3 py-1 text-[13px] font-medium", q === quarter ? "bg-sage text-forest" : "bg-surface text-ink-2 shadow-[var(--shadow-raised)] hover:text-ink")}>{q.replace("-", " ")}</Link>
           ))}
-        </div>
-      </header>
+        </div>} />
       <GoalsMap key={quarter} initial={tree} team={team.map((u) => ({ id: u.id, name: u.name, color: u.color }))} meId={me.id} expected={quarterElapsed(quarter)} quarter={quarter} />
     </div>
   );

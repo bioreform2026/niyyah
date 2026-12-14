@@ -1,3 +1,4 @@
+import { FolderKanban } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { RestoreProject } from "@/components/archive-client";
@@ -6,7 +7,8 @@ import { db, schema } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { getTeam } from "@/lib/queries";
 import { prettyDate, todayIn } from "@/lib/time";
-import { Avatar, Empty, Lozenge, PageHeader, ProgressBar } from "@/components/ui";
+import { Avatar, Empty, Lozenge, ProgressBar } from "@/components/ui";
+import { PageHeader } from "@/components/page-header";
 import { NewProject } from "@/components/project-client";
 
 export const metadata = { title: "Projects" };
@@ -26,9 +28,14 @@ export default async function ProjectsPage() {
   const today = todayIn(me.timezone);
   return (
     <div className="mx-auto max-w-[1100px] px-5 py-6 md:px-8">
-      <PageHeader crumbs={[{ label: "Work" }]} title="Projects" sub="Group related tasks and pages, with one person leading each."
+      <PageHeader title="Projects" icon={<FolderKanban />} tone="green" sub="Big pieces of work, like the Kothur move or the UAE launch, with one person leading each."
+        guide={{ id: "projects", scene: "projects", steps: [
+          { title: "Create the project", text: "Name it, pick a lead and a target date." },
+          { title: "File work under it", text: "Type #project when adding a task, or pick it from the task's details." },
+          { title: "Watch it move", text: "The bar fills as its tasks finish. The lead sees what's stuck." },
+        ] }}
         actions={<Suspense><NewProject team={team} meId={me.id} /></Suspense>} />
-      {!rows.length ? <Empty title="No projects yet">Create one for each big piece of work, like the Kothur move or the UAE launch.</Empty> : (
+      {!rows.length ? <Empty scene="projects" title="No projects yet">Create one for each big piece of work, like the Kothur move or the UAE launch.</Empty> : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[720px] text-left">
             <thead><tr className="border-b-2 border-line text-xs font-semibold text-ink-3">

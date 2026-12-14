@@ -58,11 +58,11 @@ export function TaskRow({ t }: { t: RowTask }) {
   return (
     <div className="relative overflow-hidden rounded-sm">
       {/* what the swipe reveals */}
-      <div aria-hidden className={clsx("absolute inset-0 flex items-center px-4 text-[13px] font-semibold text-white", dx > 0 ? "justify-start bg-success-bold" : "justify-end bg-[#1558BC]", dx === 0 && "hidden")}>
+      <div aria-hidden className={clsx("absolute inset-0 flex items-center px-4 text-[13px] font-semibold text-white", dx > 0 ? "justify-start bg-success-bold" : "justify-end bg-[#0A6B52]", dx === 0 && "hidden")}>
         {dx > 0 ? <><Check size={16} className="mr-1.5" />{done ? "Not done" : "Done"}</> : <>Snooze<AlarmClock size={16} className="ml-1.5" /></>}
       </div>
       <div
-        className={clsx("group relative flex min-h-11 items-center gap-3 bg-surface px-2 py-1.5 hover:bg-[#F8F8F8] md:min-h-10", done && "text-ink-3", dx === 0 && "transition-transform duration-150")}
+        className={clsx("group relative flex min-h-11 items-center gap-3 bg-surface px-2 py-1.5 hover:bg-[#F6F9F7] md:min-h-10", done && "text-ink-3", dx === 0 && "transition-transform duration-150")}
         style={{ transform: dx ? `translateX(${dx}px)` : undefined }}
         onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={() => { setDx(0); touch.current = null; }}>
         <button className="check before:absolute before:-inset-3 before:content-[''] relative" data-done={done} aria-label={done ? "Mark as not done" : "Mark as done"} onClick={toggle}>
@@ -77,7 +77,7 @@ export function TaskRow({ t }: { t: RowTask }) {
           {t.checklist && t.checklist.total > 0 && (
             <span className="flex items-center gap-1 tabular-nums" title={`${t.checklist.done} of ${t.checklist.total} steps done`}>
               <ProgressRing value={t.checklist.done / t.checklist.total} size={16} stroke={2.5} showPct={false} />
-              <span className={clsx(t.checklist.done === t.checklist.total && "text-[#216E4E]")}>{t.checklist.done}/{t.checklist.total}</span>
+              <span className={clsx(t.checklist.done === t.checklist.total && "text-[#1F6B47]")}>{t.checklist.done}/{t.checklist.total}</span>
             </span>
           )}
           {t.meta && <span className="hidden sm:inline">{t.meta}</span>}
@@ -98,7 +98,7 @@ export function TaskRow({ t }: { t: RowTask }) {
         </div>
       </div>
       {tray && (
-        <div className="flex gap-1.5 overflow-x-auto bg-[#E9F2FE] px-2 py-2" role="group" aria-label="Snooze until">
+        <div className="flex gap-1.5 overflow-x-auto bg-[#E1F3EC] px-2 py-2" role="group" aria-label="Snooze until">
           {SNOOZE.map(([k, l]) => <button key={k} className="chip" onClick={() => snooze(k)}>{l}</button>)}
           <button className="chip" onClick={() => setTray(false)}>Cancel</button>
         </div>

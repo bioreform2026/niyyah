@@ -265,7 +265,7 @@ export async function setupFirstAdmin(_: unknown, form: FormData) {
   if (weakSetup) return { error: weakSetup };
   const [u] = await db.insert(users).values({
     name: parsed.data.name, email: parsed.data.email.toLowerCase(), passwordHash: await bcrypt.hash(parsed.data.password, 12),
-    role: "admin", faithMode: form.get("faithMode") === "on", title: "Founder", color: "#1868DB",
+    role: "admin", faithMode: form.get("faithMode") === "on", title: "Founder", color: "#0B7A5E",
   }).returning();
   await audit(u.id, "setup.admin_created", u.email);
   await startSession(u.id, u.sessionVersion);
@@ -793,7 +793,7 @@ export async function addMember(input: z.input<typeof memberInput>) {
   await db.insert(users).values({
     name: d.name, email, title: d.title || null, role: d.role, faithMode: d.faithMode, city: d.city, ...place,
     passwordHash: await bcrypt.hash(d.password, 12),
-    color: ["#1868DB", "#216E4E", "#803FA5", "#AE2E24", "#206A83", "#9E4C00", "#5B7F24"][Math.floor(Math.random() * 7)],
+    color: ["#0B7A5E", "#1F6B47", "#4B4FB8", "#AE2E24", "#206A83", "#9E4C00", "#5B7F24"][Math.floor(Math.random() * 7)],
   });
   refresh();
   return { ok: true };
@@ -918,7 +918,7 @@ const projectInput = z.object({
   name: z.string().trim().min(1).max(120),
   description: z.string().max(5000).optional().nullable(),
   leadId: z.string().uuid(),
-  color: z.string().regex(/^#[0-9A-Fa-f]{6}$/).default("#1868DB"),
+  color: z.string().regex(/^#[0-9A-Fa-f]{6}$/).default("#0B7A5E"),
   status: z.enum(["active", "paused", "done"]).default("active"),
   targetDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable(),
 });

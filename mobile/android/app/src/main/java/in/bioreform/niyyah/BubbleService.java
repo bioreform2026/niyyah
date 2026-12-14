@@ -82,7 +82,7 @@ public class BubbleService extends Service {
         FrameLayout root = new FrameLayout(this);
         GradientDrawable circle = new GradientDrawable();
         circle.setShape(GradientDrawable.OVAL);
-        circle.setColor(0xFF1868DB);
+        circle.setColor(0xFF0B7A5E);
         root.setBackground(circle);
         root.setElevation(dp(6));
         ImageView icon = new ImageView(this);

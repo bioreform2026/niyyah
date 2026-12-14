@@ -16,4 +16,4 @@ export function krP(k: GKr) {
 
 export const objP = (o: GObj) => (o.krs.length ? o.krs.reduce((a, k) => a + krP(k), 0) / o.krs.length : 0);
 export const overallP = (os: GObj[]) => (os.length ? os.reduce((a, o) => a + objP(o), 0) / os.length : 0);
-export const ACCENTS = ["#1868DB", "#216E4E", "#803FA5", "#C25100", "#206A83", "#AE2E24", "#5B7F24", "#943D73"];
+export const ACCENTS = ["#0B7A5E", "#4B4FB8", "#D9730D", "#1F7A99", "#B5446E", "#6A8F2A", "#8A5A2B", "#7A4FB0"];

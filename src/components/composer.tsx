@@ -266,7 +266,7 @@ export function Composer({ me, team, krs, projects }: { me: Me; team: Member[]; 
 /** Small × on a chip whose value came from the typed words: keeps those words in the title instead. */
 function Unparse({ k, text, onClick }: { k: string; text: string; onClick: () => void }) {
   return (
-    <button type="button" data-k={k} className="relative z-10 -mr-1.5 grid h-5 w-5 place-items-center rounded-sm hover:bg-[#CFE1FD]" aria-label={`Keep “${text}” in the title`}
+    <button type="button" data-k={k} className="relative z-10 -mr-1.5 grid h-5 w-5 place-items-center rounded-sm hover:bg-[#C5E9DA]" aria-label={`Keep “${text}” in the title`}
       onClick={(e) => { e.preventDefault(); e.stopPropagation(); onClick(); }}><X size={11} /></button>
   );
 }

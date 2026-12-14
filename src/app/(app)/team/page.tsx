@@ -1,3 +1,5 @@
+import { Users } from "lucide-react";
+import { PageHeader } from "@/components/page-header";
 import Link from "next/link";
 import { desc, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -28,13 +30,9 @@ export default async function TeamPage() {
 
   return (
     <div className="mx-auto max-w-[1080px] px-5 py-7 md:px-8">
-      <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-[24px] leading-7">Team</h1>
-          <p className="text-ink-2">{team.filter((u) => u.active).length} people. Select someone to see their tasks.</p>
-        </div>
-        {isAdmin && <AddMember />}
-      </header>
+      <PageHeader title="Team" icon={<Users />} tone="rose"
+        sub={`${team.filter((u) => u.active).length} people. See who's carrying what, and who might need a hand.`}
+        actions={isAdmin ? <AddMember /> : undefined} />
       <div className="overflow-hidden rounded-lg border border-line bg-surface">
         <div className="hidden grid-cols-[1fr_90px_90px_110px] gap-4 border-b border-line-2 px-4 py-2 text-xs text-ink-3 md:grid">
           <span>Person</span><span className="text-right">Open</span><span className="text-right">Overdue</span><span className="text-right">Done this week</span>

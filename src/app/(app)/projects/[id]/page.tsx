@@ -6,7 +6,8 @@ import { db, schema } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { checklistCounts, getKrOptions, getTeam } from "@/lib/queries";
 import { prettyDate, todayIn, dueLabel } from "@/lib/time";
-import { Avatar, ComposeButton, Empty, Lozenge, PageHeader, ProgressBar } from "@/components/ui";
+import { Avatar, ComposeButton, Empty, Lozenge, ProgressBar } from "@/components/ui";
+import { PageHeader } from "@/components/page-header";
 import { TaskRow } from "@/components/task-row";
 import { EditProject } from "@/components/project-client";
 
@@ -56,7 +57,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
             const list = tasks.filter((t) => t.status === s);
             if (!list.length) return null;
             return <div key={s} className="mb-4"><p className="mb-1 px-2 text-xs font-semibold text-ink-3">{s === "doing" ? "In progress" : s === "todo" ? "To do" : "Done in the last 30 days"}</p>{list.map((t) => <TaskRow key={t.id} t={row(t)} />)}</div>;
-          }) : <Empty title="No tasks in this project yet">Add the first one with Add task.</Empty>}
+          }) : <Empty scene="tasks" title="No tasks in this project yet">Add the first one with Add task.</Empty>}
         </section>
         <aside aria-labelledby="pp-h">
           <div className="mb-2 flex items-center justify-between"><h2 id="pp-h" className="text-[16px]">Pages</h2><Link href={`/pages/new?project=${p.id}`} className="btn btn-quiet h-7 px-2 text-[13px]"><Plus size={14} /> Page</Link></div>

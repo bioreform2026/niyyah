@@ -1,3 +1,5 @@
+import { Target } from "lucide-react";
+import { PageHeader } from "@/components/page-header";
 import Link from "next/link";
 import { Suspense } from "react";
 import clsx from "clsx";
@@ -45,17 +47,21 @@ export default async function OkrsPage({ searchParams }: { searchParams: Promise
 
   return (
     <div className="mx-auto max-w-[1080px] px-5 py-7 md:px-8">
-      <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-[24px] leading-7">Objectives and key results</h1>
-          <div className="mt-2 flex flex-wrap gap-1">
+      <PageHeader title="Objectives and key results" icon={<Target />} tone="indigo"
+        sub={<>Set the quarter's goals and check in weekly. For the visual view, open the <Link href="/goals" className="text-forest hover:underline">Goals map</Link>.</>}
+        guide={{ id: "okrs", scene: "goals", steps: [
+          { title: "Write the objective", text: "One sentence anyone on the team understands. Give it one owner." },
+          { title: "Add 2 to 4 key results", text: "Each one measurable: a number from and to, a percentage, money, or a set of linked tasks." },
+          { title: "Check in every week", text: "Update the number and how confident you are. Niyyah flags what's slipping." },
+        ] }}
+        actions={<>
+          <div className="flex flex-wrap gap-1">
             {all.map((q) => (
-              <Link key={q} href={`/okrs?q=${q}`} className={clsx("rounded-sm px-2.5 py-1 text-[13px] font-medium", q === quarter ? "bg-sage text-forest" : "bg-line-2 text-ink-2 hover:text-ink")}>{q.replace("-", " ")}</Link>
+              <Link key={q} href={`/okrs?q=${q}`} className={clsx("rounded-full px-3 py-1 text-[13px] font-medium", q === quarter ? "bg-sage text-forest" : "bg-surface text-ink-2 shadow-[var(--shadow-raised)] hover:text-ink")}>{q.replace("-", " ")}</Link>
             ))}
           </div>
-        </div>
-        <Suspense><NewObjective quarter={quarter} team={team} meId={me.id} parents={objs.map((o) => ({ id: o.id, title: o.title }))} /></Suspense>
-      </header>
+          <Suspense><NewObjective quarter={quarter} team={team} meId={me.id} parents={objs.map((o) => ({ id: o.id, title: o.title }))} /></Suspense>
+        </>} />
 
       {krStats.length > 0 && (
         <section className="mb-8 grid gap-4 rounded-lg border border-line bg-surface p-5 sm:grid-cols-[1.4fr_1fr]" aria-label="Quarter summary">
@@ -73,7 +79,7 @@ export default async function OkrsPage({ searchParams }: { searchParams: Promise
       )}
 
       {!objs.length ? (
-        <Empty title={`No objectives for ${quarter.replace("-", " ")} yet.`}>Start with the two or three outcomes that would make this quarter a win.</Empty>
+        <Empty scene="goals" title={`No objectives for ${quarter.replace("-", " ")} yet.`}>Start with the two or three outcomes that would make this quarter a win.</Empty>
       ) : (
         <div className="space-y-10">
           {ordered.map(({ o, depth }, oi) => {

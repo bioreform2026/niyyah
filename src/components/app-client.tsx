@@ -61,7 +61,7 @@ export function AppUpdate() {
   }, []);
   if (!url) return null;
   return (
-    <div className="flex items-center gap-3 border-b border-[#8FB8F6] bg-[#E9F2FE] px-4 py-2 text-[13px] text-[#1558BC]">
+    <div className="flex items-center gap-3 border-b border-[#8FD1B7] bg-[#E1F3EC] px-4 py-2 text-[13px] text-[#0A6B52]">
       <Download size={15} className="flex-none" />
       <span className="flex-1">A new version of the Niyyah app is ready.</span>
       <a href={url} className="font-semibold underline">Update</a>

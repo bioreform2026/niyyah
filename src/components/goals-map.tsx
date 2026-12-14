@@ -71,7 +71,7 @@ export function GoalsMap({ initial, team, meId, expected, quarter }: { initial: 
             {allTasks.length > 0 && <> {doneTasks} of {allTasks.length} linked tasks done.</>}
           </p>
           <div className="relative mt-3 h-2 max-w-md rounded-full bg-line-2">
-            <div className="h-full rounded-full bg-[#22A06B] transition-[width] duration-700" style={{ width: pct(overall) }} />
+            <div className="h-full rounded-full bg-[#1E9E6A] transition-[width] duration-700" style={{ width: pct(overall) }} />
             <div className="absolute -top-1 h-4 w-0.5 rounded bg-ink-2" style={{ left: pct(expected) }} title="Where we should be by now" />
           </div>
         </div>
@@ -104,7 +104,7 @@ export function GoalsMap({ initial, team, meId, expected, quarter }: { initial: 
           return (
             <li key={o.id} className={clsx(depth && "ml-6 md:ml-10")}>
               <div className="overflow-hidden rounded-lg border border-line bg-surface shadow-[var(--shadow-raised)]" style={{ borderLeft: `4px solid ${accent}` }}>
-                <button className="flex w-full items-center gap-4 px-4 py-3.5 text-left hover:bg-[#F8F8F8]" onClick={() => flip(o.id)} aria-expanded={isOpen}>
+                <button className="flex w-full items-center gap-4 px-4 py-3.5 text-left hover:bg-[#F6F9F7]" onClick={() => flip(o.id)} aria-expanded={isOpen}>
                   <ProgressRing value={p} size={56} stroke={6} />
                   <div className="min-w-0 flex-1">
                     {depth > 0 && <p className="text-[12px] text-ink-3">Supports the objective above</p>}

@@ -46,7 +46,7 @@ export const projects = pgTable("projects", {
   name: text("name").notNull(),
   description: text("description"),
   leadId: uuid("lead_id").notNull().references(() => users.id),
-  color: text("color").notNull().default("#1868DB"),
+  color: text("color").notNull().default("#0B7A5E"),
   status: text("status").notNull().default("active"), // active | paused | done
   targetDate: text("target_date"),
   archived: boolean("archived").notNull().default(false),

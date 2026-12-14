@@ -85,7 +85,7 @@ export function Subtasks({ parentId, parentDone, items, team, today, canEdit, ch
           <p className="text-[13px] text-ink-3">{total ? `${done} of ${total} steps done` : "Break this into smaller pieces anyone can pick up"}</p>
         </div>
       </div>
-      <div className="h-1 bg-line-2" aria-hidden><div className="h-full bg-[#22A06B] transition-[width] duration-500" style={{ width: `${pct * 100}%` }} /></div>
+      <div className="h-1 bg-line-2" aria-hidden><div className="h-full bg-[#1E9E6A] transition-[width] duration-500" style={{ width: `${pct * 100}%` }} /></div>
       <ul className="py-1">
         {list.map((s) => {
           const who = s.assigneeId ? byId.get(s.assigneeId) : undefined;

@@ -1,5 +1,5 @@
 import { requireUser } from "@/lib/auth";
-import { PageHeader } from "@/components/ui";
+import { PageHeader } from "@/components/page-header";
 import { TemplatePicker } from "@/components/template-picker";
 import { TEMPLATES } from "@/lib/templates";
 

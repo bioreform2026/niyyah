@@ -18,6 +18,8 @@ import { goalTree } from "@/lib/goals";
 import { objP, ACCENTS } from "@/lib/goal-math";
 import { Sparkles, Orbit, PartyPopper } from "lucide-react";
 import { AskChip } from "@/components/ask-chip";
+import { GettingStarted, type Step } from "@/components/getting-started";
+import { gettingStarted } from "@/lib/onboarding";
 import type { Prayer, SalahStatus, Task } from "@/db/schema";
 
 export const metadata = { title: "Today" };
@@ -41,6 +43,7 @@ export default async function TodayPage() {
     parentTitles(d.myTasks.map((t) => t.parentId)),
     goalTree(quarter),
   ]);
+  const setup: Step[] = await gettingStarted(me);
   // goals this person is part of: owns it, owns a key result, or has work linked to it
   const myGoals = tree.map((o, i) => ({ o, i, p: objP(o) })).filter(({ o }) => o.ownerId === me.id || o.krs.some((k) => k.ownerId === me.id || k.tasks.some((t) => t.assigneeId === me.id || t.subs.some((x) => x.assigneeId === me.id)))).slice(0, 4);
   const { today } = d;
@@ -95,7 +98,7 @@ export default async function TodayPage() {
   const arcBlocks = blocks.map((b) => ({ id: b.id, label: b.label, arabic: b.arabic, start: b.start.toISOString(), end: b.end.toISOString(), time: fmtTime(b.start, me.timezone) }));
 
   return (
-    <div className="min-h-full bg-[#F7F8F9]">
+    <div className="min-h-full">
     <div className="mx-auto max-w-[1180px] px-5 py-7 md:px-8">
       <header className="mb-5 flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
@@ -112,7 +115,7 @@ export default async function TodayPage() {
             <AskChip prompt="What should I focus on today?"><Sparkles size={15} /> Plan my day</AskChip>
           </div>
         </div>
-        <div className="flex items-center gap-4 rounded-lg border border-line bg-surface px-4 py-3 shadow-[var(--shadow-raised)]">
+        <div className="card flex w-full items-center gap-4 px-4 py-3 sm:w-auto">
           <ProgressRing value={dayTotal ? doneToday.length / dayTotal : 0} size={64} stroke={7} label={`${doneToday.length} of ${dayTotal} done today`} />
           <div>
             <p className="text-[13px] font-semibold text-ink-3">Today</p>
@@ -146,6 +149,7 @@ export default async function TodayPage() {
 
       <div className="mt-7 grid grid-cols-[minmax(0,1fr)] gap-7 lg:grid-cols-[1fr_340px]">
         <section aria-label="Your day" className="min-w-0 space-y-6">
+          <GettingStarted steps={setup} />
           <PushNudge />
           {dayTotal > 0 && doneToday.length >= dayTotal && open.filter((t) => t.dueDate && t.dueDate <= today).length === 0 && (
             <div className="flex items-center gap-4 rounded-lg border border-[#B3DF72] bg-[#EFFFD6] px-4 py-3.5">
@@ -241,8 +245,8 @@ export default async function TodayPage() {
 
 function Group({ title, arabic, note, current, past, add, children }: { title: string; arabic?: string; note?: string; current?: boolean; past?: boolean; add?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className={clsx("relative overflow-hidden rounded-lg border bg-surface shadow-[var(--shadow-raised)]", current ? "border-[#8FB8F6]" : "border-line", past && "opacity-75")}>
-      <div className={clsx("flex items-center gap-2 border-b px-3 py-2", current ? "border-[#CFE1FD] bg-[#F5F9FF]" : "border-line-2")}>
+    <div className={clsx("relative overflow-hidden rounded-lg border bg-surface shadow-[var(--shadow-raised)]", current ? "border-[#8FD1B7]" : "border-line", past && "opacity-75")}>
+      <div className={clsx("flex items-center gap-2 border-b px-3 py-2", current ? "border-[#C5E9DA] bg-[#F2FAF6]" : "border-line-2")}>
         {current && <span className="h-2 w-2 rounded-full bg-dawn shadow-[0_0_0_3px_#F6ECD8]" aria-label="Now" />}
         <h2 className={clsx("text-[15px] font-semibold", current && "text-ink")}>{title}</h2>
         {arabic && <span className="font-arabic text-base text-ink-3" lang="ar">{arabic}</span>}

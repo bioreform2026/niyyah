@@ -4,7 +4,8 @@ import { FileText, Plus } from "lucide-react";
 import { db, schema } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { getTeam } from "@/lib/queries";
-import { Avatar, Empty, PageHeader } from "@/components/ui";
+import { Avatar, Empty } from "@/components/ui";
+import { PageHeader } from "@/components/page-header";
 import { PageTree, type TreeNode } from "@/components/page-tree";
 import { RestorePage } from "@/components/archive-client";
 
@@ -28,10 +29,15 @@ export default async function PagesIndex() {
 
   return (
     <div className="mx-auto max-w-[1100px] px-5 py-6 md:px-8">
-      <PageHeader crumbs={[{ label: "Knowledge" }]} title="Pages" sub="Plans, SOPs, meeting notes and decisions, in one place."
+      <PageHeader title="Pages" icon={<FileText />} tone="teal" sub="Plans, SOPs, meeting notes and decisions, in one place, so nothing lives only in someone's head."
+        guide={{ id: "pages", scene: "pages", steps: [
+          { title: "Start from a template", text: "Meeting notes, SOP, project plan or decision log. Or a blank page." },
+          { title: "Nest and link", text: "Put pages under a parent page, a project or an objective, so people find them where the work is." },
+          { title: "Never lose a version", text: "Every save keeps a version. Restore any of them from the page's history." },
+        ] }}
         actions={<Link href="/pages/new" className="btn btn-primary"><Plus size={16} /> Create page</Link>} />
       {!rows.length ? (
-        <Empty title="No pages yet">Start with meeting notes, an SOP or a project plan. <Link href="/pages/new" className="text-forest hover:underline">Create a page</Link></Empty>
+        <Empty scene="pages" title="No pages yet">Start with meeting notes, an SOP or a project plan. <Link href="/pages/new" className="text-forest hover:underline">Create a page</Link></Empty>
       ) : (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[1fr_320px]">
           <section aria-labelledby="tree-h">
