@@ -62,7 +62,12 @@ jobs:
           chmod +x gradlew
           TASK=assembleDebug; OUT=app/build/outputs/apk/debug/app-debug.apk
           if [ "${{ steps.key.outputs.signed }}" = "yes" ]; then TASK=assembleRelease; OUT=app/build/outputs/apk/release/app-release.apk; fi
-          ./gradlew --no-daemon --stacktrace "$TASK" 2>&1 | tee "$RUNNER_TEMP/build.log"
+          # library servers sometimes rate-limit CI; try up to three times before giving up
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon --stacktrace "$TASK" 2>&1 | tee "$RUNNER_TEMP/build.log"; then break; fi
+            if [ "$attempt" = 3 ] || ! grep -qE "status code (429|5[0-9][0-9])|Could not GET|timed out" "$RUNNER_TEMP/build.log"; then exit 1; fi
+            echo "Download problem, retrying in $((attempt * 30))s"; sleep $((attempt * 30))
+          done
           cp "$OUT" "$RUNNER_TEMP/Niyyah.apk"
           ls -la "$RUNNER_TEMP/Niyyah.apk" | tee -a "$RUNNER_TEMP/build.log"
       - uses: actions/upload-artifact@v5
