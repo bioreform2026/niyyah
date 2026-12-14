@@ -22,6 +22,7 @@ jobs:
     defaults:
       run:
         working-directory: mobile
+        shell: bash
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -60,8 +61,9 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           chmod +x gradlew
-          TASK=assembleDebug; OUT=app/build/outputs/apk/debug/app-debug.apk
-          if [ "${{ steps.key.outputs.signed }}" = "yes" ]; then TASK=assembleRelease; OUT=app/build/outputs/apk/release/app-release.apk; fi
+          # build the app module only: the libraries are compiled into it, never packaged on their own
+          TASK=:app:assembleDebug; OUT=app/build/outputs/apk/debug/app-debug.apk
+          if [ "${{ steps.key.outputs.signed }}" = "yes" ]; then TASK=:app:assembleRelease; OUT=app/build/outputs/apk/release/app-release.apk; fi
           # library servers sometimes rate-limit CI; try up to three times before giving up
           for attempt in 1 2 3; do
             if ./gradlew --no-daemon --stacktrace "$TASK" 2>&1 | tee "$RUNNER_TEMP/build.log"; then break; fi
