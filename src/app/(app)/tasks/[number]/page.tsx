@@ -14,7 +14,7 @@ import { Avatar, Lozenge } from "@/components/ui";
 import { ActivityTabs } from "@/components/activity-tabs";
 
 const FIELD: Record<string, string> = {
-  title: "title", status: "status", assigneeId: "assignee", priority: "priority", dueDate: "due date", block: "part of day",
+  title: "title", status: "status", assigneeId: "assignee", priority: "priority", dueDate: "due date", dueTime: "due time", block: "part of day",
   keyResultId: "key result", projectId: "project", description: "description",
 };
 const STATUS: Record<string, string> = { todo: "To do", doing: "In progress", done: "Done" };

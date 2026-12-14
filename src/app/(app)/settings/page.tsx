@@ -1,7 +1,9 @@
 import { Fragment } from "react";
-import { desc, isNotNull } from "drizzle-orm";
+import { and, desc, eq, gt, isNotNull, isNull } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { requireUser } from "@/lib/auth";
+import { currentSessionId, requireUser } from "@/lib/auth";
+import { getSetting } from "@/lib/settings";
+import { Devices, ReminderTimes, RequireMfa, TwoStep, type DeviceRow } from "@/components/security-client";
 import { backupStatus } from "@/lib/backup";
 import { offsiteName } from "@/lib/offsite";
 import { BackupNow, RestoreFile } from "@/components/backup-client";
@@ -13,6 +15,14 @@ export const metadata = { title: "Settings" };
 const size = (b: number) => (b < 1024 ? `${b} B` : b < 1048576 ? `${Math.round(b / 1024)} KB` : `${(b / 1048576).toFixed(1)} MB`);
 const when = (d: Date) => d.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 
+function deviceName(ua: string | null) {
+  if (!ua) return "Unknown device";
+  if (ua.startsWith("Niyyah Android")) return "Niyyah app on Android";
+  const os = /Android/.test(ua) ? "Android" : /iPhone|iPad/.test(ua) ? "iPhone" : /Mac OS X/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "Unknown";
+  const app = /; wv\)/.test(ua) ? "Niyyah app" : /Edg\//.test(ua) ? "Edge" : /Chrome\//.test(ua) ? "Chrome" : /Firefox\//.test(ua) ? "Firefox" : /Safari\//.test(ua) ? "Safari" : "Browser";
+  return `${app} on ${os}`;
+}
+
 export default async function SettingsPage() {
   const me = await requireUser();
   const admin = me.role === "admin";
@@ -20,6 +30,12 @@ export default async function SettingsPage() {
     backupStatus(),
     db.select().from(schema.attachments).where(isNotNull(schema.attachments.deletedAt)).orderBy(desc(schema.attachments.deletedAt)).limit(30),
   ]) : [null, []];
+  const [sessions, sid, requireMfa] = await Promise.all([
+    db.select().from(schema.sessions).where(and(eq(schema.sessions.userId, me.id), isNull(schema.sessions.revokedAt), gt(schema.sessions.lastSeenAt, new Date(Date.now() - 30 * 86400_000)))).orderBy(desc(schema.sessions.lastSeenAt)).limit(20),
+    currentSessionId(),
+    getSetting("requireMfa"),
+  ]);
+  const devices: DeviceRow[] = sessions.map((s) => ({ id: s.id, kind: s.kind, label: deviceName(s.userAgent), where: s.ip ? `IP ${s.ip}` : "Unknown network", lastSeen: when(s.lastSeenAt), current: s.id === sid }));
   const lastOk = status?.runs.find((r) => r.ok);
   const lastRun = status?.runs[0];
   const offsiteBad = !!lastOk && lastOk.offsite !== "ok";
@@ -77,10 +93,27 @@ export default async function SettingsPage() {
           )}
         </section>
       )}
-      <section className="mt-6 rounded-lg border border-line bg-surface p-5">
-        <h2 className="mb-3 text-[16px]">Security</h2>
-        <SignOutEverywhere />
+      <section className="mt-6 rounded-lg border border-line bg-surface p-5" aria-labelledby="sec-h">
+        <h2 id="sec-h" className="mb-3 text-[16px]">Two-step sign-in</h2>
+        <TwoStep enabled={!!me.mfaEnabledAt} since={me.mfaEnabledAt ? when(me.mfaEnabledAt) : null} codesLeft={me.mfaRecovery.length} required={requireMfa} />
       </section>
+      <section className="mt-6 rounded-lg border border-line bg-surface p-5" aria-labelledby="dev-h">
+        <h2 id="dev-h" className="mb-1 text-[16px]">Where you're signed in</h2>
+        <p className="mb-3 text-ink-2">Sign out anything you don't recognise. Devices unused for 14 days sign out by themselves.</p>
+        <Devices rows={devices} />
+        <div className="mt-3"><SignOutEverywhere /></div>
+      </section>
+      <section className="mt-6 rounded-lg border border-line bg-surface p-5" aria-labelledby="rem-h">
+        <h2 id="rem-h" className="mb-1 text-[16px]">Reminders</h2>
+        <p className="mb-3 text-ink-2">The phone app reminds you at a task's time, after each part of the day, and at these two moments.</p>
+        <ReminderTimes morning={me.morningAt} evening={me.eveningAt} faith={me.faithMode} />
+      </section>
+      {admin && (
+        <section className="mt-6 rounded-lg border border-line bg-surface p-5">
+          <h2 className="mb-3 text-[16px]">Workspace security</h2>
+          <RequireMfa on={requireMfa} />
+        </section>
+      )}
       <section className="mt-6 rounded-lg border border-line bg-surface p-5">
         <h2 className="mb-1 text-[15px] font-semibold">Notifications</h2>
         <p className="mb-3 text-ink-2">A ping when you're assigned work, asked for an update or mentioned, and a short brief each morning.</p>

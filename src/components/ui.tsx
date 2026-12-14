@@ -34,14 +34,53 @@ export function Modal({ open, onClose, children, width = 560, label }: { open: b
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = prev; };
   }, [open, onClose]);
   if (!open) return null;
+  // phones: a sheet from the bottom, within thumb reach and above the keyboard; desktop: a centred dialog
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-[#050C1F75] px-4 pt-[10vh]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={ref} role="dialog" aria-modal="true" aria-label={label} className="sheet max-h-[80vh] w-full overflow-y-auto rounded-lg bg-surface shadow-[var(--shadow-overlay)]" style={{ maxWidth: width }}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#050C1F75] md:items-start md:px-4 md:pt-[10vh]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div ref={ref} role="dialog" aria-modal="true" aria-label={label}
+        className="sheet-up max-h-[92dvh] w-full overflow-y-auto rounded-t-xl bg-surface pb-[env(safe-area-inset-bottom)] shadow-[var(--shadow-overlay)] md:max-h-[80vh] md:rounded-lg md:pb-0" style={{ maxWidth: width }}>
+        <div className="mx-auto mt-2 h-1 w-9 rounded-full bg-line md:hidden" aria-hidden />
         {children}
       </div>
+    </div>
+  );
+}
+
+/* ---------------- toasts: short confirmations with an undo ---------------- */
+
+export type ToastInput = { text: string; action?: { label: string; run: () => void | Promise<unknown> }; href?: string; tone?: "ok" | "error" };
+
+export function toast(t: ToastInput) {
+  window.dispatchEvent(new CustomEvent("niyyah:toast", { detail: t }));
+}
+
+export function Toaster() {
+  const [items, setItems] = useStateClient<(ToastInput & { id: number })[]>([]);
+  useEffect(() => {
+    let n = 0;
+    const on = (e: Event) => {
+      const id = ++n;
+      setItems((xs) => [...xs.slice(-2), { ...(e as CustomEvent<ToastInput>).detail, id }]);
+      setTimeout(() => setItems((xs) => xs.filter((x) => x.id !== id)), 6000);
+    };
+    window.addEventListener("niyyah:toast", on);
+    return () => window.removeEventListener("niyyah:toast", on);
+  }, [setItems]);
+  const drop = (id: number) => setItems((xs) => xs.filter((x) => x.id !== id));
+  return (
+    <div className="pointer-events-none fixed inset-x-3 bottom-[calc(76px+env(safe-area-inset-bottom))] z-[60] flex flex-col items-center gap-2 md:inset-x-auto md:bottom-6 md:left-6 md:items-start" aria-live="polite">
+      {items.map((t) => (
+        <div key={t.id} role="status" className={clsx("toast-in pointer-events-auto flex max-w-[420px] items-center gap-3 rounded-md px-4 py-2.5 text-[14px] text-white shadow-[var(--shadow-overlay)]", t.tone === "error" ? "bg-[#AE2E24]" : "bg-[#292A2E]")}>
+          <span className="min-w-0 flex-1">{t.text}</span>
+          {t.href && <a href={t.href} className="font-semibold text-[#8FB8F6] hover:underline" onClick={() => drop(t.id)}>Open</a>}
+          {t.action && <button className="font-semibold text-[#8FB8F6] hover:underline" onClick={async () => { drop(t.id); await t.action!.run(); }}>{t.action.label}</button>}
+        </div>
+      ))}
     </div>
   );
 }

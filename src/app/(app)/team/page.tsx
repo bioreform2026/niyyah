@@ -6,6 +6,7 @@ import { getTeam } from "@/lib/queries";
 import { todayIn } from "@/lib/time";
 import { Avatar } from "@/components/ui";
 import { AddMember, EditMember, MemberToggles, ResetPassword } from "@/components/team-client";
+import { ResetMfa } from "@/components/security-client";
 
 export const metadata = { title: "Team" };
 
@@ -23,6 +24,7 @@ export default async function TeamPage() {
   const by = new Map(load.map((l) => [l.id, l]));
   const log = isAdmin ? await db.select().from(schema.auditLog).orderBy(desc(schema.auditLog.createdAt)).limit(60) : [];
   const nameOf = new Map(team.map((u) => [u.id, u.name]));
+  const mfa = new Map((isAdmin ? await db.select({ id: schema.users.id, on: schema.users.mfaEnabledAt }).from(schema.users) : []).map((r) => [r.id, !!r.on]));
 
   return (
     <div className="mx-auto max-w-[1080px] px-5 py-7 md:px-8">
@@ -53,7 +55,9 @@ export default async function TeamPage() {
                 <span className={`text-right ${l?.overdue ? "font-medium text-urgent" : "text-ink-3"}`}>{l?.overdue ?? 0}</span>
                 <span className="text-right text-forest">{l?.week ?? 0}</span>
               </div>
-              {isAdmin && <div className="mt-2.5 flex flex-wrap items-center gap-4 pl-11"><MemberToggles id={u.id} faithMode={u.faithMode} role={u.role} active={u.active} isMe={u.id === me.id} /><EditMember u={u} />{u.id !== me.id && <ResetPassword id={u.id} name={u.name} />}</div>}
+              {isAdmin && <div className="mt-2.5 flex flex-wrap items-center gap-4 pl-11"><MemberToggles id={u.id} faithMode={u.faithMode} role={u.role} active={u.active} isMe={u.id === me.id} /><EditMember u={u} />{u.id !== me.id && <ResetPassword id={u.id} name={u.name} />}
+                {mfa.get(u.id) ? <span className="lozenge lz-success">Two-step on</span> : <span className="lozenge lz-removed">No two-step</span>}
+                {mfa.get(u.id) && u.id !== me.id && <ResetMfa id={u.id} name={u.name} />}</div>}
             </div>
           );
         })}

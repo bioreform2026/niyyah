@@ -8,7 +8,7 @@ import type { Member, KrOption } from "@/lib/queries";
 import type { Prayer } from "@/db/schema";
 import { compose } from "./ui";
 
-type T = { id: string; number: number; title: string; description: string | null; status: "todo" | "doing" | "done"; priority: string; assigneeId: string | null; dueDate: string | null; block: Prayer | null; keyResultId: string | null; projectId: string | null };
+type T = { id: string; number: number; title: string; description: string | null; status: "todo" | "doing" | "done"; priority: string; assigneeId: string | null; dueDate: string | null; dueTime?: string | null; remindAt?: string | Date | null; block: Prayer | null; keyResultId: string | null; projectId: string | null };
 
 export function TaskHeader({ t, canDelete, canEdit }: { t: T; canDelete: boolean; canEdit: boolean }) {
   const [title, setTitle] = useState(t.title);
@@ -59,7 +59,11 @@ export function TaskProps({ t: server, team, krs, projects, faith, meId, canEdit
         </select>
       </Prop>
       <Prop label="Due">
-        <input type="date" className="field h-9 py-0" value={t.dueDate ?? ""} onChange={(e) => save({ dueDate: e.target.value || null })} />
+        <div className="grid grid-cols-[1fr_110px] gap-1.5">
+          <input type="date" className="field h-9 py-0" value={t.dueDate ?? ""} onChange={(e) => save({ dueDate: e.target.value || null, ...(e.target.value ? {} : { dueTime: null }) })} aria-label="Due date" />
+          <input type="time" className="field h-9 py-0" value={t.dueTime ?? ""} disabled={!t.dueDate} onChange={(e) => save({ dueTime: e.target.value || null })} aria-label="Due time" />
+        </div>
+        {t.dueTime && t.status !== "done" && <p className="mt-1 text-[12px] text-ink-3">You'll get a reminder at this time on your phone and in open browser tabs.</p>}
       </Prop>
       <Prop label="Part of day">
         <select className="field h-9 py-0" value={t.block ?? ""} onChange={(e) => save({ block: (e.target.value || null) as Prayer | null })}>

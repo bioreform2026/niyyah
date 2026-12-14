@@ -1,0 +1,29 @@
+{
+  "appId": "in.bioreform.niyyah",
+  "appName": "Niyyah",
+  "webDir": "www",
+  "server": {
+    "url": "https://niyyah-iota.vercel.app",
+    "cleartext": false,
+    "allowNavigation": ["niyyah-iota.vercel.app"],
+    "errorPath": "offline.html"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false,
+    "appendUserAgent": "NiyyahApp/1.0"
+  },
+  "plugins": {
+    "SplashScreen": { "launchShowDuration": 600, "backgroundColor": "#FFFFFF", "showSpinner": false, "androidScaleType": "CENTER_INSIDE" },
+    "LocalNotifications": { "smallIcon": "ic_stat_niyyah", "iconColor": "#1868DB" },
+    "BackgroundRunner": {
+      "label": "in.bioreform.niyyah.sync",
+      "src": "runners/background.js",
+      "event": "checkIn",
+      "repeat": true,
+      "interval": 15,
+      "autoStart": true
+    }
+  }
+}

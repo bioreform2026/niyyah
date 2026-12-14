@@ -5,7 +5,7 @@ import { Plus, MessageSquareMore, LifeBuoy, CornerDownRight } from "lucide-react
 import { db, schema } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { checklistCounts, dayStreak, getKrOptions, getTeam, getToday, salahStreak, taskTallies } from "@/lib/queries";
-import { addDays, currentBlockId, dayBlocks, fmtTime, prettyDate, quarterOf, salahTimes, todayIn, weekday } from "@/lib/time";
+import { addDays, dueLabel, currentBlockId, dayBlocks, fmtTime, prettyDate, quarterOf, salahTimes, todayIn, weekday } from "@/lib/time";
 import { krProgress, quarterElapsed, health } from "@/lib/okr";
 import { DayArc } from "@/components/day-arc";
 import { SalahTracker } from "@/components/salah";
@@ -47,7 +47,7 @@ export default async function TodayPage() {
   const toRow = (t: Task): RowTask => ({
     id: t.id, number: t.number, title: t.title, status: t.status, priority: t.priority,
     kr: t.keyResultId ? krName.get(t.keyResultId) : null,
-    dueLabel: t.dueDate && t.dueDate < today ? prettyDate(t.dueDate, today) : null,
+    dueLabel: t.dueDate && t.dueDate < today ? prettyDate(t.dueDate, today) : t.dueDate === today && t.dueTime ? dueLabel(t.dueDate, t.dueTime, today) : null,
     overdue: !!t.dueDate && t.dueDate < today,
     assignee: byId.get(t.creatorId), showAssignee: t.creatorId !== me.id, repeat: !!t.routineId, checklist: steps.get(t.id),
   });

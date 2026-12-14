@@ -51,6 +51,8 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 600; letter-spacing:
 ::selection { background: #CFE1FD; }
 
 :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; border-radius: 3px; }
+/* the big title line in quick add is already obviously active; a ring around it is noise */
+.bare-input:focus-visible { outline: none; }
 
 @layer components {
 /* Text field (ADS textfield) */
@@ -125,4 +127,25 @@ kbd { font-family: var(--font-sans); font-size: 11px; min-width: 18px; height: 1
 .doc ul[data-type="taskList"] li > label { margin-top: 3px; }
 .doc .is-empty:first-child::before, .doc p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: var(--color-ink-3); float: left; height: 0; pointer-events: none; }
 .ProseMirror:focus { outline: none; }
+}
+
+/* sheet from below on phones, plain fade on desktop */
+@keyframes sheet-up { from { transform: translateY(24px); opacity: .6 } to { transform: none; opacity: 1 } }
+.sheet-up { animation: sheet-up .18s cubic-bezier(.2,.8,.2,1); }
+@media (min-width: 768px) { .sheet-up { animation: sheet-in .12s ease-out; } }
+@keyframes toast-in { from { transform: translateY(8px); opacity: 0 } to { transform: none; opacity: 1 } }
+.toast-in { animation: toast-in .16s ease-out; }
+/* a finished task: the circle fills, then the row settles */
+@keyframes check-pop { 0% { transform: scale(1) } 40% { transform: scale(1.25) } 100% { transform: scale(1) } }
+.check[data-done="true"] { animation: check-pop .22s ease-out; }
+@media (prefers-reduced-motion: reduce) { .sheet-up, .toast-in, .sheet, .check[data-done="true"] { animation: none; } }
+
+/* one-tap pickers in quick add */
+@layer components {
+  .chip { display: inline-flex; flex: none; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 4px; border: 1px solid var(--color-line); background: var(--color-surface); color: var(--color-ink-2); font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background .1s, border-color .1s; }
+  .chip:hover { background: var(--color-line-2); }
+  .chip:focus-within, .chip:focus-visible { outline: 2px solid var(--color-forest); outline-offset: 1px; }
+  .chip-on { background: #E9F2FE; border-color: #8FB8F6; color: #1558BC; }
+  .chip-on:hover { background: #CFE1FD; }
+  @media (max-width: 767px) { .chip { height: 36px; padding: 0 12px; font-size: 14px; } }
 }

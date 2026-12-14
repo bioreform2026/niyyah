@@ -50,8 +50,12 @@ async function main() {
     for (const [name] of TABLES) {
       const rows = doc.tables[name] ?? [];
       // json_populate_recordset maps each JSON object back onto the table's own columns and types
+      // only the columns the backup has: columns added since then take their defaults
       for (let i = 0; i < rows.length; i += 500) {
-        await tx.execute(sql`INSERT INTO ${sql.identifier(name)} SELECT * FROM json_populate_recordset(NULL::${sql.identifier(name)}, ${JSON.stringify(rows.slice(i, i + 500))}::json)`);
+        const chunk = rows.slice(i, i + 500);
+        const cols = [...new Set(chunk.flatMap((r) => Object.keys(r as object)))];
+        const list = sql.join(cols.map((c) => sql.identifier(c)), sql`, `);
+        await tx.execute(sql`INSERT INTO ${sql.identifier(name)} (${list}) SELECT ${list} FROM json_populate_recordset(NULL::${sql.identifier(name)}, ${JSON.stringify(chunk)}::json)`);
       }
       console.log(`  ${name.padEnd(20)} ${rows.length}`);
     }

@@ -7,7 +7,7 @@ import { db, schema } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { getOkrs, getQuarters, getTeam } from "@/lib/queries";
 import { fmtMetric, health, krProgress, quarterElapsed } from "@/lib/okr";
-import { prettyDate, todayIn } from "@/lib/time";
+import { prettyDate, todayIn, dueLabel } from "@/lib/time";
 import { Avatar, ComposeButton, Empty, ProgressBar } from "@/components/ui";
 import { TaskRow } from "@/components/task-row";
 import { AddKeyResult, CheckIn, DeleteKr, EditKeyResult, EditObjective, NewObjective, RestoreObjective } from "@/components/okr-client";
@@ -125,7 +125,7 @@ export default async function OkrsPage({ searchParams }: { searchParams: Promise
                           <details className="border-t border-line-2 bg-paper/60 px-4 py-1.5">
                             <summary className="cursor-pointer py-1 pl-11 text-xs text-ink-3 hover:text-ink-2">{tasks.length} linked task{tasks.length === 1 ? "" : "s"}, {tasks.filter((t) => t.status === "done").length} done</summary>
                             <div className="pb-1 pl-9">
-                              {tasks.map((t) => <TaskRow key={t.id} t={{ id: t.id, number: t.number, title: t.title, status: t.status, priority: t.priority, assignee: t.assigneeId ? byId.get(t.assigneeId) : null, showAssignee: true, dueLabel: t.dueDate ? prettyDate(t.dueDate, today) : null, overdue: !!t.dueDate && t.dueDate < today }} />)}
+                              {tasks.map((t) => <TaskRow key={t.id} t={{ id: t.id, number: t.number, title: t.title, status: t.status, priority: t.priority, assignee: t.assigneeId ? byId.get(t.assigneeId) : null, showAssignee: true, dueLabel: dueLabel(t.dueDate, t.dueTime, today), overdue: !!t.dueDate && t.dueDate < today }} />)}
                             </div>
                           </details>
                         )}

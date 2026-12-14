@@ -29,6 +29,14 @@ export const users = pgTable("users", {
   active: boolean("active").notNull().default(true),
   /** Bumped to sign a person out everywhere (password change, reset, deactivation). */
   sessionVersion: integer("session_version").notNull().default(1),
+  /** Two-step sign-in: TOTP secret encrypted with AUTH_SECRET, hashed one-time recovery codes. */
+  mfaSecret: text("mfa_secret"),
+  mfaEnabledAt: timestamp("mfa_enabled_at", { withTimezone: true }),
+  mfaRecovery: jsonb("mfa_recovery").$type<string[]>().notNull().default([]),
+  mfaLastStep: integer("mfa_last_step"),
+  /** When the phone app should send the morning plan and the evening close (HH:MM, local). */
+  morningAt: text("morning_at").notNull().default("08:30"),
+  eveningAt: text("evening_at").notNull().default("21:30"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [uniqueIndex("users_email_idx").on(t.email)]);
 
@@ -129,13 +137,16 @@ export const tasks = pgTable("tasks", {
   creatorId: uuid("creator_id").notNull().references(() => users.id),
   keyResultId: uuid("key_result_id").references(() => keyResults.id, { onDelete: "set null" }),
   dueDate: text("due_date"), // YYYY-MM-DD
+  dueTime: text("due_time"), // HH:MM in the assignee's timezone
+  /** When to remind the assignee (phone app and open browser tabs). */
+  remindAt: timestamp("remind_at", { withTimezone: true }),
   block: prayerEnum("block"), // which part of the day
   routineId: uuid("routine_id").references(() => routines.id, { onDelete: "set null" }),
   projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
   completedAt: timestamp("completed_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [index("tasks_assignee_idx").on(t.assigneeId), index("tasks_kr_idx").on(t.keyResultId), uniqueIndex("tasks_number_idx").on(t.number), uniqueIndex("tasks_routine_day_idx").on(t.routineId, t.dueDate)]);
+}, (t) => [index("tasks_assignee_idx").on(t.assigneeId), index("tasks_kr_idx").on(t.keyResultId), uniqueIndex("tasks_number_idx").on(t.number), uniqueIndex("tasks_routine_day_idx").on(t.routineId, t.dueDate), index("tasks_remind_idx").on(t.assigneeId, t.remindAt)]);
 
 export const checklistItems = pgTable("checklist_items", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -281,6 +292,26 @@ export const loginAttempts = pgTable("login_attempts", {
   ip: text("ip"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("login_attempts_email_idx").on(t.email, t.createdAt), index("login_attempts_ip_idx").on(t.ip, t.createdAt)]);
+
+/** Every signed-in browser or phone. Revoking a row signs that device out. */
+export const sessions = pgTable("sessions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull().default("web"), // web | device (phone app background sync)
+  tokenHash: text("token_hash"), // device tokens only
+  userAgent: text("user_agent"),
+  ip: text("ip"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+}, (t) => [index("sessions_user_idx").on(t.userId), uniqueIndex("sessions_token_idx").on(t.tokenHash)]);
+
+/** Workspace-wide settings an admin controls. */
+export const appSettings = pgTable("app_settings", {
+  key: text("key").primaryKey(),
+  value: jsonb("value").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 export type User = typeof users.$inferSelect;
 export type Task = typeof tasks.$inferSelect;

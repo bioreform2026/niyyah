@@ -9,12 +9,13 @@ import {
   Sun, ListChecks, CalendarCheck, CalendarDays, MessagesSquare, Target, Users, Inbox, Settings, Plus, Search, LogOut,
   CircleDot, MessageSquareMore, LifeBuoy, FileText, FolderKanban, Bell, ChevronDown, Menu as MenuIcon, X,
 } from "lucide-react";
-import { Avatar, Menu, MenuItem, Modal, compose } from "./ui";
+import { Avatar, Menu, MenuItem, Modal, Toaster, compose } from "./ui";
 import { Composer } from "./composer";
+import { NativeBridge } from "./native-bridge";
 import { logout } from "@/lib/actions";
 import type { Member, KrOption, ProjectOption } from "@/lib/queries";
 
-type Me = { id: string; name: string; color: string; role: string; faithMode: boolean; today: string };
+type Me = { id: string; name: string; color: string; role: string; faithMode: boolean; today: string; timezone: string };
 type NextPrayer = { name: string; at: string }[];
 type Item = { href: string; label: string; icon: typeof Sun; key?: string; count?: "inbox" | "requests" };
 
@@ -143,18 +144,18 @@ export function AppShell({ me, team, krs, projects, counts, prayers, children }:
   return (
     <div className="flex min-h-dvh flex-col">
       {/* Top navigation */}
-      <header className="sticky top-0 z-40 flex h-12 flex-none items-center gap-2 border-b border-line bg-surface px-2 md:px-3">
+      <header className="sticky top-0 z-40 flex h-[calc(3rem+env(safe-area-inset-top))] flex-none items-center gap-2 border-b border-line bg-surface px-2 pt-[env(safe-area-inset-top)] md:px-3">
         <button className="btn btn-quiet h-8 w-8 px-0 md:hidden" aria-label="Open menu" onClick={() => setDrawer(true)}><MenuIcon size={18} /></button>
         <Link href="/" className="flex items-center gap-2 rounded-sm px-1.5 py-1 hover:bg-line-2" aria-label="Niyyah home">
           <Logo />
           <span className="hidden text-[15px] font-semibold sm:inline">Niyyah</span>
         </Link>
-        <div className="flex flex-1 justify-center px-2">
-          <button onClick={() => setPalette(true)} className="flex h-8 w-full max-w-[560px] items-center gap-2 rounded-sm border border-input bg-surface px-2.5 text-ink-3 hover:bg-paper">
-            <Search size={15} /><span className="flex-1 truncate text-left">Search tasks, pages, requests</span><kbd className="hidden sm:inline-grid">⌘K</kbd>
+        <div className="flex min-w-0 flex-1 justify-center px-1 md:px-2">
+          <button onClick={() => setPalette(true)} className="flex h-8 w-full min-w-0 max-w-[560px] items-center gap-2 rounded-sm border border-input bg-surface px-2.5 text-ink-3 hover:bg-paper">
+            <Search size={15} className="flex-none" /><span className="flex-1 truncate text-left"><span className="md:hidden">Search</span><span className="hidden md:inline">Search tasks, pages, requests</span></span><kbd className="hidden sm:inline-grid">⌘K</kbd>
           </button>
         </div>
-        <Menu label="Create" trigger={({ toggle, open }) => (
+        <div className="hidden md:block"><Menu label="Create" trigger={({ toggle, open }) => (
           <div className="flex">
             <button className="btn btn-primary rounded-r-none pr-2.5" onClick={() => compose({ kind: "task" })}><Plus size={16} /><span className="hidden sm:inline">Create</span></button>
             <button className="btn btn-primary rounded-l-none border-l border-white/25 px-1.5" aria-label="More create options" aria-expanded={open} onClick={toggle}><ChevronDown size={15} /></button>
@@ -168,8 +169,8 @@ export function AppShell({ me, team, krs, projects, counts, prayers, children }:
             <MenuItem href="/projects?new=1" onClick={close}><FolderKanban size={15} className="text-ink-3" /> Project</MenuItem>
             <MenuItem href="/okrs?new=1" onClick={close}><Target size={15} className="text-ink-3" /> Objective</MenuItem>
           </>}
-        </Menu>
-        <Link href="/inbox" className="btn btn-quiet relative h-8 w-8 px-0" aria-label={`Notifications${counts.inbox ? `, ${counts.inbox} new` : ""}`}>
+        </Menu></div>
+        <Link href="/inbox" className="btn btn-quiet relative h-8 w-8 flex-none px-0" aria-label={`Notifications${counts.inbox ? `, ${counts.inbox} new` : ""}`}>
           <Bell size={18} />
           {counts.inbox > 0 && <span className="absolute right-0.5 top-0.5 min-w-4 rounded-full bg-urgent px-1 text-[10px] font-bold leading-4 text-white">{counts.inbox > 9 ? "9+" : counts.inbox}</span>}
         </Link>
@@ -196,7 +197,7 @@ export function AppShell({ me, team, krs, projects, counts, prayers, children }:
       {drawer && (
         <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-label="Menu">
           <div className="absolute inset-0 bg-[#050C1F75]" onClick={() => setDrawer(false)} />
-          <div className="sheet absolute inset-y-0 left-0 w-72 bg-surface shadow-[var(--shadow-overlay)]">
+          <div className="sheet absolute inset-y-0 left-0 w-72 bg-surface pt-[env(safe-area-inset-top)] shadow-[var(--shadow-overlay)]">
             <div className="flex h-12 items-center justify-between border-b border-line px-3">
               <span className="flex items-center gap-2 font-semibold"><Logo /> Niyyah</span>
               <button className="btn btn-quiet h-8 w-8 px-0" aria-label="Close menu" onClick={() => setDrawer(false)}><X size={18} /></button>
@@ -221,6 +222,8 @@ export function AppShell({ me, team, krs, projects, counts, prayers, children }:
       </nav>
 
       <Composer me={me} team={team} krs={krs} projects={projects} />
+      <Toaster />
+      <NativeBridge />
       <Palette open={palette} onClose={() => setPalette(false)} />
     </div>
   );

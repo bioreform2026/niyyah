@@ -8,8 +8,15 @@ import { and, eq, gte, isNull, sql, count } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import type { Prayer, SalahStatus } from "@/db/schema";
-import { audit, clientIp, currentUser, endSession, requireUser, startSession } from "./auth";
-import { addDays, todayIn } from "./time";
+import { cookies, headers } from "next/headers";
+import { randomBytes } from "node:crypto";
+import QRCode from "qrcode";
+import { audit, clientIp, currentSessionId, currentUser, endSession, hashToken, requireUser, revokeSessions, startSession } from "./auth";
+import { MFA_COOKIE, readMfaTicket, signMfaTicket } from "./session";
+import { checkCode, hashRecovery, newRecoveryCodes, newSecret, openSecret, sealSecret } from "./mfa";
+import { passwordProblem } from "./pwned";
+import { getSetting } from "./settings";
+import { addDays, todayIn, zoned } from "./time";
 import { CITIES } from "./cities";
 import { describeRepeat, materializeRoutines } from "./routines";
 import { pushTo } from "./push";
@@ -81,8 +88,51 @@ export async function login(_: unknown, form: FormData) {
     return { error: "That email and password don't match an account." };
   }
   await db.delete(schema.loginAttempts).where(eq(schema.loginAttempts.email, email));
+  if (u.mfaEnabledAt && u.mfaSecret) {
+    (await cookies()).set(MFA_COOKIE, await signMfaTicket(u.id, u.sessionVersion), {
+      httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 300,
+    });
+    await audit(u.id, "login.password_ok");
+    return { mfa: true as const };
+  }
   await startSession(u.id, u.sessionVersion);
   await audit(u.id, "login.success");
+  redirect("/");
+}
+
+/** Second step: a 6-digit code from the authenticator app, or a one-time recovery code. */
+export async function loginMfa(_: unknown, form: FormData) {
+  const jar = await cookies();
+  const ticket = await readMfaTicket(jar.get(MFA_COOKIE)?.value);
+  if (!ticket) return { error: "That took too long. Sign in again.", restart: true };
+  const key = `mfa:${ticket.uid}`;
+  const [{ tries }] = await db.select({ tries: count() }).from(schema.loginAttempts).where(and(eq(schema.loginAttempts.email, key), gte(schema.loginAttempts.createdAt, WINDOW)));
+  if (tries >= 5) { await audit(ticket.uid, "login.mfa_blocked"); return { error: "Too many wrong codes. Wait 15 minutes and try again.", mfa: true as const }; }
+  const [u] = await db.select().from(users).where(eq(users.id, ticket.uid));
+  if (!u || !u.active || u.sessionVersion !== ticket.v || !u.mfaSecret || !u.mfaEnabledAt) return { error: "Sign in again.", restart: true };
+  const code = String(form.get("code") ?? "").slice(0, 40);
+  let ok = false;
+  const step = checkCode(openSecret(u.mfaSecret), code);
+  if (step !== null && step > (u.mfaLastStep ?? 0)) {
+    ok = true;
+    await db.update(users).set({ mfaLastStep: step }).where(eq(users.id, u.id));
+  } else if (/[a-z]/i.test(code)) {
+    const h = hashRecovery(code);
+    if (u.mfaRecovery.includes(h)) {
+      ok = true;
+      await db.update(users).set({ mfaRecovery: u.mfaRecovery.filter((x) => x !== h) }).where(eq(users.id, u.id));
+      await audit(u.id, "mfa.recovery_used", `${u.mfaRecovery.length - 1} left`);
+    }
+  }
+  if (!ok) {
+    await db.insert(schema.loginAttempts).values({ email: key, ip: await clientIp() });
+    await audit(u.id, "login.mfa_failed");
+    return { error: "That code didn't work. Codes change every 30 seconds; use the newest one.", mfa: true as const };
+  }
+  await db.delete(schema.loginAttempts).where(eq(schema.loginAttempts.email, key));
+  jar.delete(MFA_COOKIE);
+  await startSession(u.id, u.sessionVersion);
+  await audit(u.id, "login.success", "with two-step");
   redirect("/");
 }
 
@@ -97,12 +147,112 @@ export async function logout() {
 export async function signOutEverywhere() {
   const me = await requireUser();
   const [u] = await db.update(users).set({ sessionVersion: sql`${users.sessionVersion} + 1` }).where(eq(users.id, me.id)).returning();
-  await startSession(u.id, u.sessionVersion);
+  const sid = await startSession(u.id, u.sessionVersion);
+  await revokeSessions(me.id, sid);
   await audit(me.id, "sessions.revoked");
+  refresh();
 }
 
-const PASSWORD_RULE = "Use at least 10 characters for the password.";
-const strong = (p: string) => p.length >= 10 && p.length <= 200;
+/** Sign one device out (your own, or anyone's if you're an admin). */
+export async function revokeSession(id: string) {
+  const me = await requireUser();
+  const [s] = await db.select().from(schema.sessions).where(eq(schema.sessions.id, id));
+  if (!s || (s.userId !== me.id && me.role !== "admin")) throw new Error("That session doesn't exist");
+  await db.update(schema.sessions).set({ revokedAt: new Date() }).where(eq(schema.sessions.id, id));
+  await audit(me.id, "session.revoked", `${s.kind} ${s.userAgent?.slice(0, 80) ?? ""}`);
+  refresh();
+}
+
+/* ---------------- two-step sign-in ---------------- */
+
+export async function mfaBegin() {
+  const me = await requireUser();
+  if (me.mfaEnabledAt) return { error: "Two-step sign-in is already on." };
+  const s = newSecret(me.email);
+  await db.update(users).set({ mfaSecret: sealSecret(s.base32), mfaEnabledAt: null }).where(eq(users.id, me.id));
+  const qr = await QRCode.toString(s.uri, { type: "svg", margin: 1, width: 184, color: { dark: "#292A2E", light: "#FFFFFF" } });
+  return { qr, secret: s.base32.match(/.{1,4}/g)!.join(" ") };
+}
+
+export async function mfaConfirm(code: string) {
+  const me = await requireUser();
+  if (!me.mfaSecret || me.mfaEnabledAt) return { error: "Start again from Settings." };
+  const step = checkCode(openSecret(me.mfaSecret), code);
+  if (step === null) return { error: "That code didn't match. Check the time on your phone is automatic, and use the newest code." };
+  const codes = newRecoveryCodes();
+  await db.update(users).set({ mfaEnabledAt: new Date(), mfaLastStep: step, mfaRecovery: codes.map(hashRecovery) }).where(eq(users.id, me.id));
+  await revokeSessions(me.id, await currentSessionId());
+  await audit(me.id, "mfa.enabled");
+  refresh();
+  return { codes };
+}
+
+export async function mfaNewRecoveryCodes(code: string) {
+  const me = await requireUser();
+  if (!me.mfaSecret || !me.mfaEnabledAt) return { error: "Turn on two-step sign-in first." };
+  const step = checkCode(openSecret(me.mfaSecret), code);
+  if (step === null || step <= (me.mfaLastStep ?? 0)) return { error: "That code didn't work. Use the newest one." };
+  const codes = newRecoveryCodes();
+  await db.update(users).set({ mfaRecovery: codes.map(hashRecovery), mfaLastStep: step }).where(eq(users.id, me.id));
+  await audit(me.id, "mfa.recovery_regenerated");
+  return { codes };
+}
+
+export async function mfaDisable(password: string) {
+  const me = await requireUser();
+  if (await getSetting("requireMfa")) return { error: "Your workspace requires two-step sign-in, so it can't be turned off." };
+  if (!(await bcrypt.compare(password.slice(0, 200), me.passwordHash))) return { error: "That password isn't right." };
+  await db.update(users).set({ mfaSecret: null, mfaEnabledAt: null, mfaRecovery: [], mfaLastStep: null }).where(eq(users.id, me.id));
+  await audit(me.id, "mfa.disabled");
+  refresh();
+  return { ok: true };
+}
+
+/** For a lost phone: an admin clears someone's two-step sign-in and signs them out everywhere. */
+export async function adminResetMfa(userId: string) {
+  const me = await requireAdmin();
+  await db.update(users).set({ mfaSecret: null, mfaEnabledAt: null, mfaRecovery: [], mfaLastStep: null, sessionVersion: sql`${users.sessionVersion} + 1` }).where(eq(users.id, userId));
+  await revokeSessions(userId);
+  await audit(me.id, "mfa.reset_by_admin", userId);
+  refresh();
+}
+
+export async function setRequireMfa(on: boolean) {
+  const me = await requireAdmin();
+  if (on && !me.mfaEnabledAt) return { error: "Turn on two-step sign-in for yourself first, so you can't lock yourself out." };
+  await db.insert(schema.appSettings).values({ key: "requireMfa", value: on }).onConflictDoUpdate({ target: schema.appSettings.key, set: { value: on, updatedAt: new Date() } });
+  await audit(me.id, on ? "workspace.require_mfa_on" : "workspace.require_mfa_off");
+  refresh();
+  return { ok: true };
+}
+
+/* ---------------- phone app ---------------- */
+
+/** Gives the phone app a token for background reminder sync. Shown once, stored as a hash. */
+export async function registerDevice(label?: string) {
+  const me = await requireUser();
+  const token = randomBytes(36).toString("base64url");
+  const ua = `${(label ?? "Niyyah app").slice(0, 60)} · ${((await headers()).get("user-agent") ?? "").slice(0, 200)}`;
+  await db.insert(schema.sessions).values({ userId: me.id, kind: "device", tokenHash: hashToken(token), userAgent: ua, ip: await clientIp() });
+  // keep the newest five app installs per person
+  const old = await db.select({ id: schema.sessions.id }).from(schema.sessions)
+    .where(and(eq(schema.sessions.userId, me.id), eq(schema.sessions.kind, "device"), isNull(schema.sessions.revokedAt)))
+    .orderBy(sql`${schema.sessions.createdAt} desc`).offset(5);
+  for (const o of old) await db.update(schema.sessions).set({ revokedAt: new Date() }).where(eq(schema.sessions.id, o.id));
+  await audit(me.id, "device.registered");
+  return { token };
+}
+
+export async function setReminderTimes(input: { morningAt?: string; eveningAt?: string }) {
+  const me = await requireUser();
+  const hhmm = /^([01]\d|2[0-3]):[0-5]\d$/;
+  const patch: Partial<typeof users.$inferInsert> = {};
+  if (input.morningAt && hhmm.test(input.morningAt)) patch.morningAt = input.morningAt;
+  if (input.eveningAt && hhmm.test(input.eveningAt)) patch.eveningAt = input.eveningAt;
+  if (Object.keys(patch).length) await db.update(users).set(patch).where(eq(users.id, me.id));
+  refresh();
+}
+
 
 export async function setupFirstAdmin(_: unknown, form: FormData) {
   const [{ n }] = await db.select({ n: count() }).from(users);
@@ -111,6 +261,8 @@ export async function setupFirstAdmin(_: unknown, form: FormData) {
     name: z.string().trim().min(2).max(100), email: z.string().trim().email().max(200), password: z.string().min(10).max(200),
   }).safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: "Enter your name, a valid email and a password of 10 or more characters." };
+  const weakSetup = await passwordProblem(parsed.data.password, [parsed.data.name, parsed.data.email.split("@")[0]]);
+  if (weakSetup) return { error: weakSetup };
   const [u] = await db.insert(users).values({
     name: parsed.data.name, email: parsed.data.email.toLowerCase(), passwordHash: await bcrypt.hash(parsed.data.password, 12),
     role: "admin", faithMode: form.get("faithMode") === "on", title: "Founder", color: "#1868DB",
@@ -122,12 +274,15 @@ export async function setupFirstAdmin(_: unknown, form: FormData) {
 
 /* ---------------- tasks ---------------- */
 
+const HHMM = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const taskInput = z.object({
   title: z.string().trim().min(1).max(300),
   description: z.string().max(10000).optional().nullable(),
   assigneeId: z.string().uuid().optional().nullable(),
   priority: z.enum(["low", "normal", "high", "urgent"]).default("normal"),
   dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable(),
+  dueTime: HHMM.optional().nullable(),
+  remindBefore: z.number().int().min(0).max(10080).optional(),
   block: z.enum(["fajr", "dhuhr", "asr", "maghrib", "isha"]).optional().nullable(),
   keyResultId: z.string().uuid().optional().nullable(),
   projectId: z.string().uuid().optional().nullable(),
@@ -139,20 +294,31 @@ const taskPatch = z.object({
   assigneeId: z.string().uuid().optional().nullable(),
   priority: z.enum(["low", "normal", "high", "urgent"]).optional(),
   dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable(),
+  dueTime: HHMM.optional().nullable(),
   block: z.enum(["fajr", "dhuhr", "asr", "maghrib", "isha"]).optional().nullable(),
   keyResultId: z.string().uuid().optional().nullable(),
   projectId: z.string().uuid().optional().nullable(),
   status: z.enum(["todo", "doing", "done"]).optional(),
 });
 
+/** Reminder moment for a dated, timed task, in the assignee's own timezone. */
+async function reminderFor(assigneeId: string, dueDate?: string | null, dueTime?: string | null, before = 0) {
+  if (!dueDate || !dueTime) return null;
+  const [u] = await db.select({ tz: users.timezone }).from(users).where(eq(users.id, assigneeId));
+  return new Date(zoned(dueDate, dueTime, u?.tz ?? "Asia/Kolkata").getTime() - before * 60_000);
+}
+
 export async function createTask(input: z.input<typeof taskInput>) {
   const me = await requireUser();
-  const data = taskInput.parse(input);
-  const [t] = await db.insert(tasks).values({ ...data, assigneeId: data.assigneeId ?? me.id, creatorId: me.id }).returning();
+  const { remindBefore, ...data } = taskInput.parse(input);
+  if (data.dueTime && !data.dueDate) data.dueDate = todayIn(me.timezone);
+  const assigneeId = data.assigneeId ?? me.id;
+  const remindAt = await reminderFor(assigneeId, data.dueDate, data.dueTime, remindBefore);
+  const [t] = await db.insert(tasks).values({ ...data, assigneeId, remindAt, creatorId: me.id }).returning();
   await db.insert(schema.taskEvents).values({ taskId: t.id, actorId: me.id, field: "created" });
   await notify(t.assigneeId, me.id, `${me.name} assigned you “${t.title}”`, `/tasks/${t.number}`);
   refresh();
-  return { number: t.number };
+  return { number: t.number, id: t.id };
 }
 
 export async function updateTask(id: string, patch: Partial<z.input<typeof taskInput>> & { status?: "todo" | "doing" | "done" }) {
@@ -162,9 +328,14 @@ export async function updateTask(id: string, patch: Partial<z.input<typeof taskI
   const before = await taskFor(me, id);
   const values: Partial<typeof tasks.$inferInsert> = { ...data, updatedAt: new Date() };
   if (data.status) values.completedAt = data.status === "done" ? new Date() : null;
+  if ("dueDate" in data || "dueTime" in data || "assigneeId" in data) {
+    const date = "dueDate" in data ? data.dueDate : before.dueDate;
+    const time = "dueTime" in data ? data.dueTime : before.dueTime;
+    values.remindAt = await reminderFor(data.assigneeId ?? before.assigneeId ?? me.id, date, time);
+  }
   const [t] = await db.update(tasks).set(values).where(eq(tasks.id, id)).returning();
   // history: one row per field that actually changed
-  const tracked = ["title", "status", "assigneeId", "priority", "dueDate", "block", "keyResultId", "projectId", "description"] as const;
+  const tracked = ["title", "status", "assigneeId", "priority", "dueDate", "dueTime", "block", "keyResultId", "projectId", "description"] as const;
   const changes = tracked.filter((f) => f in data && (data as Record<string, unknown>)[f] !== undefined && String(before[f] ?? "") !== String(t[f] ?? ""))
     .map((f) => ({ taskId: id, actorId: me.id, field: f, fromValue: f === "description" ? null : before[f] == null ? null : String(before[f]).slice(0, 300), toValue: f === "description" ? null : t[f] == null ? null : String(t[f]).slice(0, 300) }));
   if (changes.length) await db.insert(schema.taskEvents).values(changes);
@@ -177,12 +348,34 @@ export async function updateTask(id: string, patch: Partial<z.input<typeof taskI
   refresh();
 }
 
+/** Push a task's reminder later without fuss: "1h", "tonight", "tomorrow" (same time), "nextweek". */
+export async function snoozeTask(id: string, preset: "1h" | "3h" | "tonight" | "tomorrow" | "nextweek") {
+  const me = await requireUser();
+  const t = await taskFor(me, id);
+  const tz = me.timezone;
+  const today = todayIn(tz);
+  const now = Date.now();
+  const time = t.dueTime ?? "10:00";
+  let patch: Partial<typeof tasks.$inferInsert>;
+  if (preset === "1h" || preset === "3h") {
+    patch = { remindAt: new Date(now + (preset === "1h" ? 1 : 3) * 3600_000), dueDate: t.dueDate && t.dueDate > today ? t.dueDate : today };
+  } else if (preset === "tonight") {
+    patch = { remindAt: zoned(today, "21:00", tz), dueDate: today };
+  } else {
+    const date = preset === "tomorrow" ? addDays(today, 1) : addDays(today, ((8 - new Date(today + "T00:00:00Z").getUTCDay()) % 7) || 7);
+    patch = { dueDate: date, remindAt: zoned(date, time, tz) };
+  }
+  await db.update(tasks).set({ ...patch, updatedAt: new Date() }).where(eq(tasks.id, id));
+  if (patch.dueDate !== t.dueDate) await db.insert(schema.taskEvents).values({ taskId: id, actorId: me.id, field: "dueDate", fromValue: t.dueDate, toValue: patch.dueDate ?? null });
+  refresh();
+}
+
 export async function toggleTask(id: string) {
   const [t] = await db.select({ status: tasks.status }).from(tasks).where(eq(tasks.id, id));
   await updateTask(id, { status: t?.status === "done" ? "todo" : "done" });
 }
 
-export async function deleteTask(id: string) {
+export async function deleteTask(id: string, opts?: { stay?: boolean }) {
   const me = await requireUser();
   const [t] = await db.select().from(tasks).where(eq(tasks.id, id));
   if (!t) return;
@@ -191,7 +384,7 @@ export async function deleteTask(id: string) {
   await db.delete(tasks).where(eq(tasks.id, id));
   await audit(me.id, "task.deleted", `BR-${t.number} ${t.title}`);
   refresh();
-  redirect("/tasks");
+  if (!opts?.stay) redirect("/tasks");
 }
 
 /* ---------------- routines & rollover ---------------- */
@@ -543,6 +736,8 @@ export async function addMember(input: z.input<typeof memberInput>) {
   const email = d.email.toLowerCase();
   const [exists] = await db.select({ id: users.id }).from(users).where(eq(users.email, email));
   if (exists) return { error: "Someone with that email is already on the team." };
+  const weak = await passwordProblem(d.password, [d.name, email.split("@")[0]]);
+  if (weak) return { error: weak };
   await audit((await currentUser())?.id ?? null, "member.added", `${email} as ${d.role}`);
   await db.insert(users).values({
     name: d.name, email, title: d.title || null, role: d.role, faithMode: d.faithMode, city: d.city, ...place,
@@ -559,13 +754,16 @@ export async function updateMember(id: string, patch: { faithMode?: boolean; rol
   if (patch.city) Object.assign(patch, CITIES[patch.city] ?? {});
   if (id === me.id && (patch.role === "member" || patch.active === false)) throw new Error("You can't remove your own admin access");
   await db.update(users).set(patch).where(eq(users.id, id));
+  if (patch.active === false) { await revokeSessions(id); await audit(me.id, "member.deactivated", id); }
   refresh();
 }
 
 export async function resetPassword(id: string, password: string) {
   const me = await requireAdmin();
-  if (!strong(password)) return { error: PASSWORD_RULE };
+  const weak = await passwordProblem(password);
+  if (weak) return { error: weak };
   await db.update(users).set({ passwordHash: await bcrypt.hash(password, 12), sessionVersion: sql`${users.sessionVersion} + 1` }).where(eq(users.id, id));
+  await revokeSessions(id);
   await audit(me.id, "member.password_reset", id);
   return { ok: true };
 }
@@ -577,13 +775,14 @@ export async function updateProfile(input: { city?: string; madhab?: "hanafi" | 
   if (input.city && CITIES[input.city]) Object.assign(patch, { city: input.city, ...CITIES[input.city] });
   if (input.madhab) patch.madhab = input.madhab;
   if (input.password) {
-    if (!strong(input.password)) return { error: PASSWORD_RULE };
+    const weak = await passwordProblem(input.password, [me.name, me.email.split("@")[0]]);
+    if (weak) return { error: weak };
     patch.passwordHash = await bcrypt.hash(input.password, 12);
     patch.sessionVersion = me.sessionVersion + 1; // sign out other devices
   }
   if (input.name !== undefined && (input.name.trim().length < 2 || input.name.length > 100)) return { error: "Enter your full name." };
   await db.update(users).set(patch).where(eq(users.id, me.id));
-  if (input.password) { await startSession(me.id, me.sessionVersion + 1); await audit(me.id, "password.changed"); }
+  if (input.password) { const sid = await startSession(me.id, me.sessionVersion + 1); await revokeSessions(me.id, sid); await audit(me.id, "password.changed"); }
   refresh();
   return { ok: true };
 }

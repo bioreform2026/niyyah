@@ -115,3 +115,11 @@ export function quarterOf(date: string) {
   const [y, m] = date.split("-").map(Number);
   return `${y}-Q${Math.floor((m - 1) / 3) + 1}`;
 }
+
+/** "5 pm" for today, "Tomorrow 11 am", "Fri 19 Dec", with the time when there is one. */
+export function dueLabel(date: string | null | undefined, time: string | null | undefined, today: string) {
+  if (!date) return null;
+  const t = time ? (() => { const [h, m] = time.split(":").map(Number); return `${h % 12 || 12}${m ? ":" + String(m).padStart(2, "0") : ""} ${h < 12 ? "am" : "pm"}`; })() : "";
+  if (date === today && t) return t;
+  return t ? `${prettyDate(date, today)}, ${t}` : prettyDate(date, today);
+}

@@ -3,54 +3,39 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import clsx from "clsx";
-import { Target, CircleDot, MessageSquareMore, LifeBuoy, Repeat } from "lucide-react";
-import { Modal, ModalHead, Avatar, PriorityIcon } from "./ui";
-import { createRequest, createRoutine, createTask } from "@/lib/actions";
+import { Target, CircleDot, MessageSquareMore, LifeBuoy, Repeat, X, CalendarDays, Clock, Bell, ChevronDown, Flag, FolderKanban } from "lucide-react";
+import { Modal, Avatar, PriorityIcon, toast } from "./ui";
+import { createRequest, createRoutine, createTask, deleteTask } from "@/lib/actions";
+import { parseQuick, addDays, prettyDate, prettyTime, type Kind as Found } from "@/lib/quick";
 import type { Member, KrOption, ProjectOption } from "@/lib/queries";
 import type { Prayer } from "@/db/schema";
 
-type Me = { id: string; faithMode: boolean; today: string };
+type Me = { id: string; faithMode: boolean; today: string; timezone?: string };
 type Kind = "task" | "request";
+type RepeatKind = "none" | "daily" | "monsat" | "weekly" | "monthly";
 
-const BLOCK_WORDS: Record<string, Prayer> = {
-  fajr: "fajr", morning: "fajr", dhuhr: "dhuhr", zuhr: "dhuhr", midday: "dhuhr", asr: "asr", afternoon: "asr",
-  maghrib: "maghrib", evening: "maghrib", isha: "isha", night: "isha",
-};
+const REMIND: [number, string][] = [[0, "At the time"], [10, "10 min before"], [30, "30 min before"], [60, "1 hour before"], [1440, "1 day before"]];
+const EXAMPLES = ["Call TSK about credit terms tomorrow 11am", "Send Zepto samples fri 5pm !high", "Review CFO file after asr", "Standup notes every day 10:00"];
 
-function addDays(date: string, n: number) {
-  const [y, m, d] = date.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
-}
-
-/** Pulls @person, !priority, ^part-of-day and today/tomorrow out of a line of text. */
-export function parseQuick(text: string, team: Member[], today: string) {
-  const out: { assigneeId?: string; priority?: string; block?: Prayer; dueDate?: string; title: string } = { title: text };
-  let t = " " + text + " ";
-  t = t.replace(/\s@([\p{L}.]+)/gu, (m, name: string) => {
-    const hit = team.find((u) => u.name.toLowerCase().split(/\s+/).some((p) => p.startsWith(name.toLowerCase())) || u.email.startsWith(name.toLowerCase()));
-    if (hit) { out.assigneeId = hit.id; return " "; }
-    return m;
-  });
-  t = t.replace(/\s!(urgent|high|low|normal)\b/gi, (_, p: string) => { out.priority = p.toLowerCase(); return " "; });
-  t = t.replace(/\s\^(\w+)/g, (m, w: string) => { const b = BLOCK_WORDS[w.toLowerCase()]; if (b) { out.block = b; return " "; } return m; });
-  t = t.replace(/\s(today|tod)\b/gi, () => { out.dueDate = today; return " "; });
-  t = t.replace(/\s(tomorrow|tmrw|tmr)\b/gi, () => { out.dueDate = addDays(today, 1); return " "; });
-  out.title = t.replace(/\s+/g, " ").trim();
-  return out;
+function nowMinutes(tz?: string) {
+  const p = new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
+  const [h, m] = p.split(":").map(Number);
+  return h * 60 + m;
 }
 
 export function Composer({ me, team, krs, projects }: { me: Me; team: Member[]; krs: KrOption[]; projects: ProjectOption[] }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<Kind>("task");
+  const [more, setMore] = useState(false);
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [another, setAnother] = useState(false);
+  const [ignore, setIgnore] = useState<Set<Found>>(new Set());
   const titleRef = useRef<HTMLInputElement>(null);
 
   const blank = useCallback(() => ({
-    title: "", description: "", assigneeId: me.id, priority: "normal", dueDate: me.today as string | "", block: "" as Prayer | "",
-    keyResultId: "", projectId: "", repeat: "none" as "none" | "daily" | "monsat" | "weekly" | "monthly", reqType: "update" as "update" | "ticket", toId: team.find((u) => u.id !== me.id)?.id ?? me.id, taskId: "",
+    title: "", description: "", assigneeId: me.id, priority: "normal", dueDate: "" as string, dueTime: "" as string, remindBefore: 0, block: "" as Prayer | "",
+    keyResultId: "", projectId: "", repeat: "none" as RepeatKind, reqType: "update" as "update" | "ticket", toId: team.find((u) => u.id !== me.id)?.id ?? me.id, taskId: "",
   }), [me, team]);
   const [f, setF] = useState(blank);
   const set = (patch: Partial<ReturnType<typeof blank>>) => setF((s) => ({ ...s, ...patch }));
@@ -60,6 +45,8 @@ export function Composer({ me, team, krs, projects }: { me: Me; team: Member[]; 
       const d = (e as CustomEvent).detail as { kind: Kind; defaults?: Record<string, string> };
       setKind(d.kind);
       setF({ ...blank(), ...(d.defaults ?? {}) });
+      setIgnore(new Set());
+      setMore(d.kind === "request");
       setError(null);
       setOpen(true);
     };
@@ -67,46 +54,69 @@ export function Composer({ me, team, krs, projects }: { me: Me; team: Member[]; 
     return () => window.removeEventListener("niyyah:compose", onCompose);
   }, [blank]);
 
-  const parsed = useMemo(() => parseQuick(f.title, team, me.today), [f.title, team, me.today]);
-  const assignee = parsed.assigneeId ?? f.assigneeId;
-  const priority = parsed.priority ?? f.priority;
-  const block = parsed.block ?? f.block;
-  const due = parsed.dueDate ?? f.dueDate;
-  const toId = parsed.assigneeId ?? f.toId;
+  const p = useMemo(() => parseQuick(f.title, { today: me.today, nowMinutes: nowMinutes(me.timezone), team, projects, faith: me.faithMode, ignore }),
+    [f.title, me, team, projects, ignore]);
+
+  // what the text says wins over the pickers, until someone sets a picker on purpose
+  const assignee = p.assigneeId ?? f.assigneeId;
+  const priority = p.priority ?? f.priority;
+  const due = p.dueDate ?? f.dueDate;
+  const time = p.dueTime ?? f.dueTime;
+  const block = p.block ?? f.block;
+  const projectId = p.projectId ?? f.projectId;
+  const repeat: RepeatKind = p.repeat ?? f.repeat;
+  const remindBefore = p.remindBefore ?? f.remindBefore;
+  const toId = p.assigneeId ?? f.toId;
+
+  /** A picker was used: drop the matching words from the text so the two never disagree. */
+  const pick = (k: Found, patch: Partial<ReturnType<typeof blank>>) => {
+    const hit = p.found.find((x) => x.kind === k);
+    setF((s) => ({ ...s, ...patch, title: hit ? s.title.replace(hit.text, " ").replace(/\s+/g, " ").trimStart() : s.title }));
+    titleRef.current?.focus();
+  };
+
+  const parsedKind = (k: Found) => p.found.find((x) => x.kind === k)?.text;
 
   const blocks: [Prayer, string][] = me.faithMode
     ? [["fajr", "After Fajr"], ["dhuhr", "After Dhuhr"], ["asr", "After Asr"], ["maghrib", "After Maghrib"], ["isha", "After Isha"]]
     : [["fajr", "Morning"], ["dhuhr", "Midday"], ["asr", "Afternoon"], ["maghrib", "Evening"], ["isha", "Night"]];
 
-  const submit = () => {
-    const title = parsed.title;
-    if (!title) { setError("Write what needs doing first."); return; }
+  const close = () => setOpen(false);
+
+  const submit = (keepOpen = false) => {
+    const title = p.title;
+    if (!title) { setError("Write what needs doing first."); titleRef.current?.focus(); return; }
     setError(null);
     start(async () => {
       try {
-        if (kind === "task" && f.repeat !== "none") {
+        if (kind === "task" && repeat !== "none") {
           const base = due || me.today;
           const [y, m, d] = base.split("-").map(Number);
           const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
-          const days = f.repeat === "daily" ? [0, 1, 2, 3, 4, 5, 6] : f.repeat === "monsat" ? [1, 2, 3, 4, 5, 6] : f.repeat === "weekly" ? [wd] : [];
+          const days = repeat === "daily" ? [0, 1, 2, 3, 4, 5, 6] : repeat === "monsat" ? [1, 2, 3, 4, 5, 6] : repeat === "weekly" ? [wd] : [];
           await createRoutine({
             title, description: f.description || null, assigneeId: assignee, priority: priority as "normal",
-            block: (block || null) as Prayer | null, keyResultId: f.keyResultId || null, days, monthDay: f.repeat === "monthly" ? d : null,
+            block: (block || null) as Prayer | null, keyResultId: f.keyResultId || null, days, monthDay: repeat === "monthly" ? d : null,
           });
-          setOpen(false);
+          close();
+          toast({ text: `Routine added: ${title}`, href: "/tasks?view=routines" });
         } else if (kind === "task") {
           const r = await createTask({
             title, description: f.description || null, assigneeId: assignee, priority: priority as "normal",
-            dueDate: due || null, block: (block || null) as Prayer | null, keyResultId: f.keyResultId || null, projectId: f.projectId || null,
+            dueDate: due || null, dueTime: time || null, remindBefore: time ? remindBefore : undefined,
+            block: (block || null) as Prayer | null, keyResultId: f.keyResultId || null, projectId: projectId || null,
           });
-          if (another) { setF({ ...blank(), keyResultId: f.keyResultId }); titleRef.current?.focus(); }
-          else { setOpen(false); if (location.pathname.startsWith("/tasks/")) router.push(`/tasks/${r.number}`); }
+          const whom = assignee !== me.id ? ` for ${team.find((u) => u.id === assignee)?.name.split(" ")[0]}` : "";
+          const when = due ? ` · ${prettyDate(due, me.today)}${time ? " " + prettyTime(time) : ""}` : "";
+          toast({ text: `Added${whom}${when}: ${title.length > 48 ? title.slice(0, 46) + "…" : title}`, href: `/tasks/${r.number}`, action: { label: "Undo", run: () => deleteTask(r.id, { stay: true }).then(() => { toast({ text: "Removed" }); router.refresh(); }) } });
+          if (keepOpen) { setF({ ...blank(), keyResultId: f.keyResultId, projectId: f.projectId }); setIgnore(new Set()); titleRef.current?.focus(); }
+          else close();
         } else {
           const r = await createRequest({
             type: f.reqType, title, body: f.description || null, toId, priority: priority as "normal",
             dueDate: due || null, keyResultId: f.keyResultId || null, taskId: f.taskId || null,
           });
-          setOpen(false);
+          close();
           router.push(`/requests/${r.number}`);
         }
       } catch (e) {
@@ -116,118 +126,160 @@ export function Composer({ me, team, krs, projects }: { me: Me; team: Member[]; 
   };
 
   const onKey = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submit(); }
+    if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+    // Enter saves from the title line; in the details box it needs ⌘/Ctrl
+    const inTitle = e.target === titleRef.current;
+    if (inTitle || e.metaKey || e.ctrlKey) { e.preventDefault(); submit(e.shiftKey); }
   };
 
   const others = team.filter((u) => u.id !== me.id);
+  const who = team.find((u) => u.id === (kind === "task" ? assignee : toId));
+  const placeholder = kind === "task" ? "What needs doing?" : f.reqType === "update" ? "What do you need an update on?" : "What's broken or needed?";
+  const [example] = useState(() => EXAMPLES[Math.floor(Math.random() * EXAMPLES.length)]);
 
   return (
-    <Modal open={open} onClose={() => setOpen(false)} label={kind === "task" ? "New task" : "New request"} width={620}>
+    <Modal open={open} onClose={close} label={kind === "task" ? "New task" : "New request"} width={600}>
       <div onKeyDown={onKey}>
-        <ModalHead title={kind === "task" ? "New task" : f.reqType === "update" ? "Ask for an update" : "Raise a ticket"} onClose={() => setOpen(false)} />
-        <div className="flex gap-1 px-5 pt-3" role="tablist">
-          {([["task", "Task", CircleDot], ["update", "Ask for update", MessageSquareMore], ["ticket", "Ticket", LifeBuoy]] as const).map(([k, label, Icon]) => {
-            const active = k === "task" ? kind === "task" : kind === "request" && f.reqType === k;
-            return (
-              <button key={k} role="tab" aria-selected={active}
-                onClick={() => { if (k === "task") setKind("task"); else { setKind("request"); set({ reqType: k }); } }}
-                className={clsx("btn h-7 px-2.5 text-[13px]", active ? "bg-sage text-forest" : "btn-quiet")}>
-                <Icon size={14} /> {label}
-              </button>
-            );
-          })}
-        </div>
-        <div className="space-y-3 px-6 py-3">
-          <input ref={titleRef} autoFocus value={f.title} onChange={(e) => set({ title: e.target.value })}
-            placeholder={kind === "task" ? "Send revised quote to Ownly @rehan tomorrow !high" : f.reqType === "update" ? "Where are we on the RAKEZ licence?" : "Label printer at Kothur is jamming"}
-            className="w-full bg-transparent font-display text-[19px] focus-visible:outline-none font-medium outline-none placeholder:text-ink-3/60" aria-label="Title" />
-          <textarea value={f.description} onChange={(e) => set({ description: e.target.value })} rows={3}
-            placeholder={kind === "task" ? "Add details (optional)" : "Context, links, what you need back"} className="field resize-none" aria-label="Details" />
-
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <label className="block">
-              <span className="mb-1 block text-xs text-ink-3">{kind === "task" ? "Assignee" : "To"}</span>
-              <select className="field h-9 py-0" value={kind === "task" ? assignee : toId}
-                onChange={(e) => (kind === "task" ? set({ assigneeId: e.target.value }) : set({ toId: e.target.value }))}>
-                {(kind === "task" ? team : others.length ? others : team).map((u) => <option key={u.id} value={u.id}>{u.id === me.id ? `${u.name} (me)` : u.name}</option>)}
-              </select>
-            </label>
-            <label className="block">
-              <span className="mb-1 block text-xs text-ink-3">{kind === "task" ? "Due" : "Needed by"}</span>
-              <input type="date" className="field h-9 py-0" value={due} onChange={(e) => set({ dueDate: e.target.value })} />
-            </label>
-            {kind === "task" ? (
-              <label className="block">
-                <span className="mb-1 block text-xs text-ink-3">Part of day</span>
-                <select className="field h-9 py-0" value={block} onChange={(e) => set({ block: e.target.value as Prayer })}>
-                  <option value="">Anytime</option>
-                  {blocks.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                </select>
-              </label>
-            ) : <div className="hidden sm:block" />}
-            <label className="block">
-              <span className="mb-1 block text-xs text-ink-3">Priority</span>
-              <select className="field h-9 py-0" value={priority} onChange={(e) => set({ priority: e.target.value })}>
-                <option value="low">Low</option><option value="normal">Normal</option><option value="high">High</option><option value="urgent">Urgent</option>
-              </select>
-            </label>
+        <div className="flex items-center justify-between gap-2 px-4 pt-3 md:px-5">
+          <div className="flex gap-1" role="tablist" aria-label="What are you adding?">
+            {([["task", "Task", CircleDot], ["update", "Ask for update", MessageSquareMore], ["ticket", "Ticket", LifeBuoy]] as const).map(([k, label, Icon]) => {
+              const active = k === "task" ? kind === "task" : kind === "request" && f.reqType === k;
+              return (
+                <button key={k} role="tab" aria-selected={active}
+                  onClick={() => { if (k === "task") setKind("task"); else { setKind("request"); set({ reqType: k }); setMore(true); } titleRef.current?.focus(); }}
+                  className={clsx("btn h-7 px-2.5 text-[13px]", active ? "bg-sage text-forest" : "btn-quiet")}>
+                  <Icon size={14} /> {label}
+                </button>
+              );
+            })}
           </div>
+          <button className="btn btn-quiet h-7 w-7 px-0" onClick={close} aria-label="Close"><X size={16} /></button>
+        </div>
 
-          {kind === "task" && projects.length > 0 && (
-            <label className="block">
-              <span className="mb-1 block text-xs text-ink-3">Project</span>
-              <select className="field h-9 py-0" value={f.projectId} onChange={(e) => set({ projectId: e.target.value })}>
-                <option value="">No project</option>
-                {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
-            </label>
-          )}
-          <div className={kind === "task" ? "grid gap-2 sm:grid-cols-[1fr_190px]" : ""}>
-          <label className="block">
-            <span className="mb-1 flex items-center gap-1.5 text-xs text-ink-3"><Target size={12} /> Moves which key result?</span>
-            <select className="field h-9 py-0" value={f.keyResultId} onChange={(e) => set({ keyResultId: e.target.value })}>
-              <option value="">{kind === "task" ? "None, one-time task" : "Not linked"}</option>
-              {krs.map((k) => <option key={k.id} value={k.id}>{k.quarter} · {k.objective} → {k.title}</option>)}
-            </select>
+        <div className="px-4 pb-2 pt-3 md:px-6">
+          <input ref={titleRef} autoFocus value={f.title} onChange={(e) => set({ title: e.target.value })} enterKeyHint="done" autoComplete="off"
+            placeholder={placeholder} aria-label="Title" aria-describedby="qa-hint"
+            className="w-full bg-transparent text-[19px] font-medium outline-none placeholder:text-ink-3/70 bare-input" />
+
+          <p className="mt-1 min-h-5 truncate text-[12px] text-ink-3" aria-live="polite" id="qa-hint">
+            {p.found.length ? <>Saves as <b className="font-semibold text-ink-2">{p.title || "…"}</b></> : !f.title ? <>Try “{example}”</> : null}
+          </p>
+        </div>
+
+        {/* one-tap pickers, for when typing is a pain */}
+        <div className="flex gap-1.5 overflow-x-auto px-4 pb-3 md:flex-wrap md:px-6 [&::-webkit-scrollbar]:hidden">
+          {p.found.filter((x) => !["date", "time", "assignee", "priority"].includes(x.kind)).map((x) => (
+            <span key={x.kind} className="chip chip-on">{x.label}<Unparse k={x.kind} text={x.text} onClick={() => setIgnore((s) => new Set(s).add(x.kind))} /></span>
+          ))}
+          <Chip on={due === me.today} onClick={() => pick("date", { dueDate: due === me.today ? "" : me.today })}>Today</Chip>
+          <Chip on={due === addDays(me.today, 1)} onClick={() => pick("date", { dueDate: due === addDays(me.today, 1) ? "" : addDays(me.today, 1) })}>Tomorrow</Chip>
+          <label className={clsx("chip relative", due && due !== me.today && due !== addDays(me.today, 1) && "chip-on")}>
+            <CalendarDays size={13} />{due && due !== me.today && due !== addDays(me.today, 1) ? prettyDate(due, me.today) : "Date"}
+            <input type="date" className="absolute inset-0 opacity-0" value={due} min={me.today} onChange={(e) => pick("date", { dueDate: e.target.value })} aria-label="Due date" />
+            {parsedKind("date") && due !== me.today && due !== addDays(me.today, 1) && <Unparse k="date" text={parsedKind("date")!} onClick={() => setIgnore((s) => new Set(s).add("date"))} />}
           </label>
           {kind === "task" && (
-            <label className="block">
-              <span className="mb-1 flex items-center gap-1.5 text-xs text-ink-3"><Repeat size={12} /> Repeat</span>
-              <select className="field h-9 py-0" value={f.repeat} onChange={(e) => set({ repeat: e.target.value as "none" })}>
-                <option value="none">Doesn't repeat</option>
-                <option value="daily">Every day</option>
-                <option value="monsat">Mon to Sat</option>
-                <option value="weekly">Every {["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][(() => { const [y, m, d] = (due || me.today).split("-").map(Number); return new Date(Date.UTC(y, m - 1, d)).getUTCDay(); })()]}</option>
-                <option value="monthly">Monthly on day {Number((due || me.today).slice(8))}</option>
-              </select>
+            <label className={clsx("chip relative", time && "chip-on")}>
+              <Clock size={13} />{time ? prettyTime(time) : "Time"}
+              <input type="time" className="absolute inset-0 opacity-0" value={time} onChange={(e) => pick("time", { dueTime: e.target.value, dueDate: due || me.today })} aria-label="Time" />
+              {parsedKind("time") && <Unparse k="time" text={parsedKind("time")!} onClick={() => setIgnore((s) => new Set(s).add("time"))} />}
             </label>
           )}
-          </div>
-
-          {(parsed.assigneeId || parsed.priority || parsed.block || parsed.dueDate) && (
-            <p className="flex flex-wrap items-center gap-2 text-xs text-ink-3">
-              Picked up from your text:
-              {parsed.assigneeId && <span className="inline-flex items-center gap-1 rounded bg-sage px-1.5 py-0.5 text-forest"><Avatar user={team.find((u) => u.id === parsed.assigneeId)} size={14} />{team.find((u) => u.id === parsed.assigneeId)?.name}</span>}
-              {parsed.priority && <span className="inline-flex items-center gap-1 rounded bg-sage px-1.5 py-0.5 text-forest"><PriorityIcon p={parsed.priority} />{parsed.priority}</span>}
-              {parsed.block && <span className="rounded bg-sage px-1.5 py-0.5 text-forest">{blocks.find((b) => b[0] === parsed.block)?.[1]}</span>}
-              {parsed.dueDate && <span className="rounded bg-sage px-1.5 py-0.5 text-forest">{parsed.dueDate === me.today ? "today" : "tomorrow"}</span>}
-            </p>
-          )}
-          {error && <p className="text-sm text-urgent" role="alert">{error}</p>}
+          <label className={clsx("chip relative", (kind === "task" ? assignee !== me.id : true) && "chip-on")}>
+            <Avatar user={who} size={16} />{kind === "task" && assignee === me.id ? "Me" : who?.name.split(" ")[0]}<ChevronDown size={12} />
+            <select className="absolute inset-0 opacity-0" value={kind === "task" ? assignee : toId} aria-label={kind === "task" ? "Assignee" : "To"}
+              onChange={(e) => pick("assignee", kind === "task" ? { assigneeId: e.target.value } : { toId: e.target.value })}>
+              {(kind === "task" ? team : others.length ? others : team).map((u) => <option key={u.id} value={u.id}>{u.id === me.id ? `${u.name} (me)` : u.name}</option>)}
+            </select>
+            {parsedKind("assignee") && <Unparse k="assignee" text={parsedKind("assignee")!} onClick={() => setIgnore((s) => new Set(s).add("assignee"))} />}
+          </label>
+          <label className={clsx("chip relative", priority !== "normal" && "chip-on")}>
+            {priority !== "normal" ? <PriorityIcon p={priority} /> : <Flag size={13} />}{priority === "normal" ? "Priority" : priority[0].toUpperCase() + priority.slice(1)}
+            <select className="absolute inset-0 opacity-0" value={priority} onChange={(e) => pick("priority", { priority: e.target.value })} aria-label="Priority">
+              <option value="low">Low</option><option value="normal">Normal</option><option value="high">High</option><option value="urgent">Urgent</option>
+            </select>
+            {parsedKind("priority") && <Unparse k="priority" text={parsedKind("priority")!} onClick={() => setIgnore((s) => new Set(s).add("priority"))} />}
+          </label>
+          <button className={clsx("chip", more && "chip-on")} onClick={() => setMore((m) => !m)} aria-expanded={more}>More<ChevronDown size={12} className={clsx("transition-transform", more && "rotate-180")} /></button>
         </div>
-        <div className="flex items-center justify-between px-6 pb-5 pt-3">
-          <p className="hidden text-xs text-ink-3 sm:block">Type <b>@name</b>, <b>!high</b>, <b>^asr</b> or <b>tomorrow</b> in the title</p>
-          <div className="flex items-center gap-3">
-            {kind === "task" && f.repeat === "none" && (
-              <label className="flex items-center gap-1.5 text-xs text-ink-2"><input type="checkbox" checked={another} onChange={(e) => setAnother(e.target.checked)} className="accent-forest" /> Create another</label>
+
+        {more && (
+          <div className="space-y-3 border-t border-line px-4 py-3 md:px-6">
+            <textarea value={f.description} onChange={(e) => set({ description: e.target.value })} rows={3}
+              placeholder={kind === "task" ? "Details, links, notes" : "Context, links, what you need back"} className="field resize-none" aria-label="Details" />
+            {kind === "task" && (
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                <Field label="Part of day">
+                  <select className="field h-9 py-0" value={block} onChange={(e) => pick("block", { block: e.target.value as Prayer })}>
+                    <option value="">Anytime</option>
+                    {blocks.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                  </select>
+                </Field>
+                <Field label={<><Bell size={12} /> Reminder</>}>
+                  <select className="field h-9 py-0" value={remindBefore} disabled={!time} onChange={(e) => pick("remind", { remindBefore: Number(e.target.value) })}>
+                    {REMIND.map(([v, l]) => <option key={v} value={v}>{time ? l : "Set a time first"}</option>)}
+                  </select>
+                </Field>
+                <Field label={<><Repeat size={12} /> Repeat</>}>
+                  <select className="field h-9 py-0" value={repeat} onChange={(e) => pick("repeat", { repeat: e.target.value as RepeatKind })}>
+                    <option value="none">Doesn't repeat</option>
+                    <option value="daily">Every day</option>
+                    <option value="monsat">Mon to Sat</option>
+                    <option value="weekly">Every {["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][(() => { const [y, m, d] = (due || me.today).split("-").map(Number); return new Date(Date.UTC(y, m - 1, d)).getUTCDay(); })()]}</option>
+                    <option value="monthly">Monthly on day {Number((due || me.today).slice(8))}</option>
+                  </select>
+                </Field>
+                {projects.length > 0 && (
+                  <Field label={<><FolderKanban size={12} /> Project</>} wide>
+                    <select className="field h-9 py-0" value={projectId} onChange={(e) => pick("project", { projectId: e.target.value })}>
+                      <option value="">No project</option>
+                      {projects.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                    </select>
+                  </Field>
+                )}
+              </div>
             )}
-            <button className="btn btn-primary" onClick={submit} disabled={pending}>
-              {pending ? "Saving…" : kind === "task" ? (f.repeat !== "none" ? "Create routine" : "Create task") : f.reqType === "update" ? "Send request" : "Raise ticket"}
-              <kbd className="border-white/30 bg-white/10 text-white/80">⌘↵</kbd>
-            </button>
+            <Field label={<><Target size={12} /> Moves which key result?</>}>
+              <select className="field h-9 py-0" value={f.keyResultId} onChange={(e) => set({ keyResultId: e.target.value })}>
+                <option value="">{kind === "task" ? "None, one-time task" : "Not linked"}</option>
+                {krs.map((k) => <option key={k.id} value={k.id}>{k.quarter} · {k.objective} → {k.title}</option>)}
+              </select>
+            </Field>
           </div>
+        )}
+
+        {error && <p className="px-4 pb-2 text-sm text-urgent md:px-6" role="alert">{error}</p>}
+        <div className="flex items-center justify-between gap-3 border-t border-line px-4 py-3 md:px-6">
+          <p className="hidden text-[12px] text-ink-3 md:block">
+            <b className="font-semibold text-ink-2">@name</b> assigns · <b className="font-semibold text-ink-2">!high</b> · <b className="font-semibold text-ink-2">#project</b> · <kbd>⇧</kbd><kbd>↵</kbd> adds another
+          </p>
+          <button className="btn btn-primary ml-auto h-10 px-5 md:h-8 md:px-3" onClick={() => submit(false)} disabled={pending}>
+            {pending ? "Adding…" : kind === "task" ? (repeat !== "none" ? "Add routine" : "Add task") : f.reqType === "update" ? "Send request" : "Raise ticket"}
+            <kbd className="hidden border-white/30 bg-white/10 text-white/80 md:inline">↵</kbd>
+          </button>
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** Small × on a chip whose value came from the typed words: keeps those words in the title instead. */
+function Unparse({ k, text, onClick }: { k: string; text: string; onClick: () => void }) {
+  return (
+    <button type="button" data-k={k} className="relative z-10 -mr-1.5 grid h-5 w-5 place-items-center rounded-sm hover:bg-[#CFE1FD]" aria-label={`Keep “${text}” in the title`}
+      onClick={(e) => { e.preventDefault(); e.stopPropagation(); onClick(); }}><X size={11} /></button>
+  );
+}
+
+function Chip({ on, onClick, children }: { on?: boolean; onClick: () => void; children: React.ReactNode }) {
+  return <button type="button" className={clsx("chip", on && "chip-on")} aria-pressed={on} onClick={onClick}>{children}</button>;
+}
+
+function Field({ label, children, wide }: { label: React.ReactNode; children: React.ReactNode; wide?: boolean }) {
+  return (
+    <label className={clsx("block", wide && "col-span-2 sm:col-span-3")}>
+      <span className="mb-1 flex items-center gap-1.5 text-xs text-ink-3">{label}</span>
+      {children}
+    </label>
   );
 }

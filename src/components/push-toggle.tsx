@@ -3,8 +3,9 @@
 import { useEffect, useState, useTransition } from "react";
 import { Bell, BellOff, Share } from "lucide-react";
 import { removePushSubscription, savePushSubscription, sendTestPush } from "@/lib/actions";
+import { isApp } from "@/lib/native";
 
-type State = "loading" | "unsupported" | "ios-install" | "denied" | "off" | "on";
+type State = "loading" | "unsupported" | "ios-install" | "denied" | "off" | "on" | "app";
 const KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "";
 
 function keyBytes(b64: string) {
@@ -17,6 +18,7 @@ export function usePush() {
   const [state, setState] = useState<State>("loading");
   useEffect(() => {
     (async () => {
+      if (isApp()) { setState("app"); return; }
       const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
       const standalone = window.matchMedia("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone;
       if (!("serviceWorker" in navigator) || !("PushManager" in window) || !KEY) { setState(ios && !standalone ? "ios-install" : "unsupported"); return; }
@@ -68,6 +70,7 @@ export function PushSettings() {
       {state === "off" && <button className="btn btn-primary" disabled={pending} onClick={() => start(enable)}><Bell size={15} /> Turn on notifications</button>}
       {state === "denied" && <p className="text-ink-2">Notifications are blocked for this site. Allow them in your browser's site settings, then reload.</p>}
       {state === "ios-install" && <IosHint />}
+      {state === "app" && <p className="flex items-center gap-1.5 text-forest"><Bell size={15} />The Niyyah app reminds you on this phone, even when it's closed.</p>}
       {state === "unsupported" && <p className="text-ink-2">This browser can't receive notifications. Try Chrome, Edge or Safari.</p>}
     </div>
   );
@@ -92,8 +95,10 @@ export function PushNudge() {
         {state === "ios-install" ? <>Get a ping when someone assigns you work or asks for an update. On iPhone, tap <Share size={13} className="inline" /> then Add to Home Screen first.</>
           : error ?? <>Get a ping when someone assigns you work, asks for an update or mentions you, plus a morning brief.</>}
       </p>
-      {state === "off" && <button className="btn btn-primary h-7 text-[13px]" disabled={pending} onClick={() => start(enable)}>Turn on</button>}
-      <button className="btn btn-quiet h-7 text-[13px]" onClick={dismiss}>Not now</button>
+      <div className="ml-auto flex gap-1">
+        {state === "off" && <button className="btn btn-primary h-7 text-[13px]" disabled={pending} onClick={() => start(enable)}>Turn on</button>}
+        <button className="btn btn-quiet h-7 text-[13px]" onClick={dismiss}>Not now</button>
+      </div>
     </div>
   );
 }

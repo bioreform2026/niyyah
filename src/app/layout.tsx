@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "Niyyah", statusBarStyle: "default" },
   icons: { apple: "/apple-touch-icon.png" },
 };
-export const viewport: Viewport = { themeColor: "#FFFFFF" };
+export const viewport: Viewport = { themeColor: "#FFFFFF", interactiveWidget: "resizes-content", viewportFit: "cover" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

@@ -13,7 +13,7 @@ export const TABLES = [
   ["kr_checkins", s.krCheckins], ["routines", s.routines], ["tasks", s.tasks], ["checklist_items", s.checklistItems],
   ["requests", s.requests], ["comments", s.comments], ["notifications", s.notifications], ["salah_logs", s.salahLogs],
   ["day_logs", s.dayLogs], ["pages", s.pages], ["page_versions", s.pageVersions], ["attachments", s.attachments],
-  ["task_events", s.taskEvents], ["audit_log", s.auditLog], ["push_subscriptions", s.pushSubscriptions],
+  ["task_events", s.taskEvents], ["audit_log", s.auditLog], ["push_subscriptions", s.pushSubscriptions], ["app_settings", s.appSettings],
 ] as const;
 
 export type BackupDoc = { format: "niyyah-backup"; version: 2; createdAt: string; tables: Record<string, Record<string, unknown>[]> };
