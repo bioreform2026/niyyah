@@ -1,0 +1,19 @@
+/** Progress maths shared by the server and the interactive goals map, so both always agree. */
+
+export type GSub = { id: string; number: number; title: string; done: boolean; assigneeId: string | null };
+export type GTask = { id: string; number: number; title: string; done: boolean; assigneeId: string | null; subs: GSub[] };
+export type GKr = { id: string; title: string; metric: string; start: number; target: number; current: number; unit: string | null; ownerId: string; tasks: GTask[] };
+export type GObj = { id: string; title: string; ownerId: string; parentId: string | null; krs: GKr[] };
+
+export const taskP = (t: GTask) => (t.done ? 1 : t.subs.length ? t.subs.filter((s) => s.done).length / t.subs.length : 0);
+
+export function krP(k: GKr) {
+  if (k.metric === "tasks") return k.tasks.length ? k.tasks.reduce((a, t) => a + taskP(t), 0) / k.tasks.length : 0;
+  const span = k.target - k.start;
+  if (!span) return k.current >= k.target ? 1 : 0;
+  return Math.max(0, Math.min(1, (k.current - k.start) / span));
+}
+
+export const objP = (o: GObj) => (o.krs.length ? o.krs.reduce((a, k) => a + krP(k), 0) / o.krs.length : 0);
+export const overallP = (os: GObj[]) => (os.length ? os.reduce((a, o) => a + objP(o), 0) / os.length : 0);
+export const ACCENTS = ["#1868DB", "#216E4E", "#803FA5", "#C25100", "#206A83", "#AE2E24", "#5B7F24", "#943D73"];

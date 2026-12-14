@@ -7,11 +7,14 @@ import clsx from "clsx";
 import { Command } from "cmdk";
 import {
   Sun, ListChecks, CalendarCheck, CalendarDays, MessagesSquare, Target, Users, Inbox, Settings, Plus, Search, LogOut,
-  CircleDot, MessageSquareMore, LifeBuoy, FileText, FolderKanban, Bell, ChevronDown, Menu as MenuIcon, X,
+  CircleDot, MessageSquareMore, LifeBuoy, FileText, FolderKanban, Bell, ChevronDown, Menu as MenuIcon, X, Orbit, Sparkles,
 } from "lucide-react";
 import { Avatar, Menu, MenuItem, Modal, Toaster, compose } from "./ui";
 import { Composer } from "./composer";
 import { NativeBridge } from "./native-bridge";
+import { Assistant, askNiyyah } from "./assistant";
+import { QuickButton } from "./quick-button";
+import { AppUpdate } from "./app-client";
 import { logout } from "@/lib/actions";
 import type { Member, KrOption, ProjectOption } from "@/lib/queries";
 
@@ -31,6 +34,7 @@ const SECTIONS: { title?: string; items: Item[] }[] = [
     { href: "/calendar", label: "Calendar", icon: CalendarDays, key: "c" },
   ] },
   { title: "Goals", items: [
+    { href: "/goals", label: "Goals map", icon: Orbit, key: "m" },
     { href: "/okrs", label: "OKRs", icon: Target, key: "o" },
     { href: "/review", label: "Weekly review", icon: CalendarCheck, key: "w" },
   ] },
@@ -42,6 +46,7 @@ const SECTIONS: { title?: string; items: Item[] }[] = [
   ] },
 ];
 const ALL = SECTIONS.flatMap((s) => s.items);
+const nav = (href: string) => ALL.find((x) => x.href === href)!;
 
 function useNextPrayer(list: NextPrayer) {
   const [now, setNow] = useState<number | null>(null);
@@ -155,6 +160,7 @@ export function AppShell({ me, team, krs, projects, counts, prayers, children }:
             <Search size={15} className="flex-none" /><span className="flex-1 truncate text-left"><span className="md:hidden">Search</span><span className="hidden md:inline">Search tasks, pages, requests</span></span><kbd className="hidden sm:inline-grid">⌘K</kbd>
           </button>
         </div>
+        <button onClick={() => askNiyyah()} className="btn h-8 flex-none gap-1.5 bg-gradient-to-br from-[#1868DB] to-[#803FA5] px-2 text-white hover:opacity-90 md:px-2.5" aria-label="Ask Niyyah" title="Ask Niyyah (A)"><Sparkles size={15} /><span className="hidden lg:inline">Ask</span></button>
         <div className="hidden md:block"><Menu label="Create" trigger={({ toggle, open }) => (
           <div className="flex">
             <button className="btn btn-primary rounded-r-none pr-2.5" onClick={() => compose({ kind: "task" })}><Plus size={16} /><span className="hidden sm:inline">Create</span></button>
@@ -188,6 +194,7 @@ export function AppShell({ me, team, krs, projects, counts, prayers, children }:
         </Menu>
       </header>
 
+      <AppUpdate />
       <div className="flex flex-1">
         <aside className="sticky top-12 hidden h-[calc(100dvh-48px)] w-60 flex-none border-r border-line bg-surface md:block">{sidebar}</aside>
         <main className="min-w-0 flex-1 overflow-x-clip pb-24 md:pb-0">{children}</main>
@@ -209,11 +216,10 @@ export function AppShell({ me, team, krs, projects, counts, prayers, children }:
 
       {/* Mobile bottom bar */}
       <nav className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-line bg-surface px-2 pb-[env(safe-area-inset-bottom)] md:hidden" aria-label="Quick">
-        {[ALL[0], ALL[3]].map(({ href, label, icon: Icon }) => (
+        {[nav("/"), nav("/tasks")].map(({ href, label, icon: Icon }) => (
           <Link key={href} href={href} className={clsx("flex flex-col items-center gap-0.5 px-3 py-2 text-[11px]", active(href) ? "text-forest" : "text-ink-3")}><Icon size={20} />{label}</Link>
         ))}
-        <button onClick={() => compose({ kind: "task" })} className="-mt-6 grid h-12 w-12 place-items-center rounded-full bg-forest text-white shadow-[var(--shadow-overlay)]" aria-label="New task"><Plus size={22} /></button>
-        {[ALL[2], ALL[8]].map(({ href, label, icon: Icon, count: c }) => (
+        {[{ ...nav("/goals"), label: "Goals" }, nav("/inbox")].map(({ href, label, icon: Icon, count: c }) => (
           <Link key={href} href={href} className={clsx("relative flex flex-col items-center gap-0.5 px-3 py-2 text-[11px]", active(href) ? "text-forest" : "text-ink-3")}>
             <Icon size={20} />{label}
             {count(c) > 0 && <span className="absolute right-2 top-1 h-2 w-2 rounded-full bg-urgent" />}
@@ -224,6 +230,8 @@ export function AppShell({ me, team, krs, projects, counts, prayers, children }:
       <Composer me={me} team={team} krs={krs} projects={projects} />
       <Toaster />
       <NativeBridge />
+      <Assistant meName={me.name} today={me.today} faith={me.faithMode} />
+      <QuickButton />
       <Palette open={palette} onClose={() => setPalette(false)} />
     </div>
   );

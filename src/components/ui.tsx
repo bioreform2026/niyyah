@@ -179,3 +179,28 @@ export function PageHeader({ crumbs, title, sub, actions }: { crumbs?: { label: 
     </header>
   );
 }
+
+/**
+ * A ring that fills with progress. Colour moves from blue (started) to green (done);
+ * the fill animates whenever the value changes, so ticking something off is visible.
+ */
+export function ProgressRing({ value, size = 40, stroke = 4, label, showPct = true, tone, className }: { value: number; size?: number; stroke?: number; label?: string; showPct?: boolean; tone?: string; className?: string }) {
+  const v = Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const color = tone ?? (v >= 1 ? "#22A06B" : v >= 0.66 ? "#1868DB" : v > 0 ? "#357DE8" : "#B7B9BE");
+  return (
+    <span className={clsx("relative inline-grid flex-none place-items-center", className)} style={{ width: size, height: size }} role="img" aria-label={label ?? `${Math.round(v * 100)}% done`}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#0515240F" strokeWidth={stroke} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round"
+          strokeDasharray={c} strokeDashoffset={c * (1 - v)} className="ring-fill" />
+      </svg>
+      {showPct && size >= 32 && (
+        <span className="absolute text-center font-semibold tabular-nums leading-none text-ink" style={{ fontSize: Math.max(10, size * 0.26) }}>
+          {v >= 1 ? "✓" : `${Math.round(v * 100)}`}{v < 1 && <span className="text-[0.7em] font-medium text-ink-3">%</span>}
+        </span>
+      )}
+    </span>
+  );
+}

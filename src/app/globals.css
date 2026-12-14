@@ -149,3 +149,5 @@ kbd { font-family: var(--font-sans); font-size: 11px; min-width: 18px; height: 1
   .chip-on:hover { background: #CFE1FD; }
   @media (max-width: 767px) { .chip { height: 36px; padding: 0 12px; font-size: 14px; } }
 }
+.ring-fill { transition: stroke-dashoffset .6s cubic-bezier(.2,.8,.2,1), stroke .3s; }
+@media (prefers-reduced-motion: reduce) { .ring-fill { transition: none; } }

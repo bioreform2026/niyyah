@@ -1,10 +1,11 @@
 import type { KeyResult } from "@/db/schema";
 
-export type TaskTally = { total: number; done: number };
+/** done: tasks fully done; weighted: done plus partial credit for sub-tasks finished. */
+export type TaskTally = { total: number; done: number; weighted?: number };
 
 /** 0..1 progress for a key result. Task-metric KRs move as linked tasks get done. */
 export function krProgress(kr: KeyResult, tally?: TaskTally) {
-  if (kr.metric === "tasks") return tally && tally.total ? tally.done / tally.total : 0;
+  if (kr.metric === "tasks") return tally && tally.total ? (tally.weighted ?? tally.done) / tally.total : 0;
   const span = kr.targetValue - kr.startValue;
   if (!span) return kr.currentValue >= kr.targetValue ? 1 : 0;
   return Math.max(0, Math.min(1, (kr.currentValue - kr.startValue) / span));

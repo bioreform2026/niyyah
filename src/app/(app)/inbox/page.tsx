@@ -3,7 +3,7 @@ import { db, schema } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { getTeam } from "@/lib/queries";
 import { Avatar, Empty } from "@/components/ui";
-import { MarkAll, NotifLink } from "@/components/inbox-client";
+import { ClearRead, MarkAll, NotifLink } from "@/components/inbox-client";
 
 export const metadata = { title: "Inbox" };
 
@@ -30,7 +30,7 @@ export default async function InboxPage() {
           <h1 className="text-[24px] leading-7">Inbox</h1>
           <p className="text-ink-2">{unread ? `${unread} new` : "You're all caught up."}</p>
         </div>
-        {unread > 0 && <MarkAll />}
+        <div className="flex gap-2">{rows.some((r) => r.readAt) && <ClearRead />}{unread > 0 && <MarkAll />}</div>
       </header>
       {!rows.length ? <Empty title="Nothing yet.">Assignments, replies and update requests show up here.</Empty> : (
         <div className="overflow-hidden rounded-lg border border-line bg-surface">

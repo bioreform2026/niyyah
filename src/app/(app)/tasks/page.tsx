@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { Download, Plus, Rows3, Columns3 } from "lucide-react";
 import { db, schema } from "@/db";
 import { requireUser } from "@/lib/auth";
-import { checklistCounts, getKrOptions, getProjects, getTeam } from "@/lib/queries";
+import { checklistCounts, getKrOptions, getProjects, getTeam, parentTitles } from "@/lib/queries";
 import { prettyDate, todayIn, blockLabel, dueLabel } from "@/lib/time";
 import { TaskRow, type RowTask } from "@/components/task-row";
 import { Board } from "@/components/board";
@@ -45,13 +45,13 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const routines = scope === "routines"
     ? await db.select().from(schema.routines).where(me.role === "admin" ? undefined : or(eq(schema.routines.assigneeId, me.id), eq(schema.routines.creatorId, me.id))).orderBy(desc(schema.routines.active), asc(schema.routines.createdAt))
     : [];
-  const steps = await checklistCounts(rows.map((t) => t.id));
+  const [steps, parents] = await Promise.all([checklistCounts(rows.map((t) => t.id)), parentTitles(rows.map((t) => t.parentId))]);
   const toRow = (t: typeof rows[number]): RowTask => ({
     id: t.id, number: t.number, title: t.title, status: t.status, priority: t.priority,
     kr: t.keyResultId ? krName.get(t.keyResultId) : null,
     dueLabel: dueLabel(t.dueDate, t.dueTime, today), overdue: !!t.dueDate && t.dueDate < today,
     assignee: t.assigneeId ? byId.get(t.assigneeId) : null, showAssignee: scope !== "mine",
-    meta: t.block && t.dueDate === today ? blockLabel(me, t.block, today) : null, repeat: !!t.routineId, checklist: steps.get(t.id),
+    meta: t.parentId && parents.get(t.parentId) ? `in ${parents.get(t.parentId)}` : t.block && t.dueDate === today ? blockLabel(me, t.block, today) : null, repeat: !!t.routineId, checklist: steps.get(t.id),
   });
   const all = rows.map(toRow);
 

@@ -40,6 +40,9 @@ async function wireApp() {
   const app = plugin("App");
   app?.addListener?.("backButton", (e: { canGoBack: boolean }) => { if (e.canGoBack && location.pathname !== "/") history.back(); else app.minimizeApp?.().catch(() => {}); });
   app?.addListener?.("appStateChange", (s: { isActive: boolean }) => { if (s.isActive) void syncReminders(); });
+  // icon shortcuts and the bubble open the app with a link like /?compose=task
+  app?.addListener?.("appUrlOpen", (e: { url: string }) => window.dispatchEvent(new CustomEvent("niyyah:link", { detail: e.url })));
+  try { const l = (await app?.getLaunchUrl()) as { url?: string } | undefined; if (l?.url) window.dispatchEvent(new CustomEvent("niyyah:link", { detail: l.url })); } catch { /* none */ }
   try { await plugin("StatusBar")?.setStyle({ style: "LIGHT" }); } catch { /* older Android */ }
   try {
     await ln?.createChannel({ id: "reminders", name: "Task reminders", description: "At the time you set on a task", importance: 4, visibility: 1, vibration: true });
@@ -113,4 +116,19 @@ export function syncReminders(onInTab?: (n: Nudge) => void) {
     finally { syncing = null; }
   })();
   return syncing;
+}
+
+/* ---------------- the bubble over other apps (Android app only) ---------------- */
+
+export const bubble = {
+  available: () => !!plugin("NiyyahBubble"),
+  status: async () => ((await plugin("NiyyahBubble")?.status()) ?? { canDraw: false, running: false }) as { canDraw: boolean; running: boolean },
+  requestPermission: () => plugin("NiyyahBubble")?.requestPermission(),
+  start: () => plugin("NiyyahBubble")?.start(),
+  stop: () => plugin("NiyyahBubble")?.stop(),
+};
+
+/** The installed app's build number, or null in a browser. */
+export async function appBuild(): Promise<number | null> {
+  try { const i = (await plugin("App")?.getInfo()) as { build?: string } | undefined; return i?.build ? Number(i.build) : null; } catch { return null; }
 }

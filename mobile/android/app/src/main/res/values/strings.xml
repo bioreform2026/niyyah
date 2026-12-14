@@ -4,4 +4,7 @@
     <string name="title_activity_main">Niyyah</string>
     <string name="package_name">in.bioreform.niyyah</string>
     <string name="custom_url_scheme">in.bioreform.niyyah</string>
+    <string name="sc_task">New task</string>
+    <string name="sc_ask">Ask Niyyah</string>
+    <string name="sc_update">Ask for update</string>
 </resources>

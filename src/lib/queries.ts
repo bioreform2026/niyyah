@@ -81,15 +81,28 @@ export function dayStreak(dates: string[], today: string) {
 export async function taskTallies(krIds: string[]): Promise<Map<string, TaskTally>> {
   const m = new Map<string, TaskTally>();
   if (!krIds.length) return m;
-  const rows = await db.select({ kr: tasks.keyResultId, status: tasks.status, n: count() }).from(tasks)
-    .where(inArray(tasks.keyResultId, krIds)).groupBy(tasks.keyResultId, tasks.status);
+  const rows = await db.select({ id: tasks.id, kr: tasks.keyResultId, status: tasks.status }).from(tasks).where(inArray(tasks.keyResultId, krIds));
+  const subs = await subtaskCounts(rows.map((r) => r.id));
   for (const r of rows) {
     if (!r.kr) continue;
-    const t = m.get(r.kr) ?? { total: 0, done: 0 };
-    t.total += r.n;
-    if (r.status === "done") t.done += r.n;
+    const t = m.get(r.kr) ?? { total: 0, done: 0, weighted: 0 };
+    t.total += 1;
+    const s = subs.get(r.id);
+    if (r.status === "done") { t.done += 1; t.weighted! += 1; }
+    else if (s && s.total) t.weighted! += s.done / s.total; // a task half-way through its sub-tasks counts half
     m.set(r.kr, t);
   }
+  return m;
+}
+
+export async function subtaskCounts(taskIds: string[]) {
+  const m = new Map<string, { done: number; total: number }>();
+  if (!taskIds.length) return m;
+  const rows = await db.select({
+    id: tasks.parentId, total: count(),
+    done: sql<number>`count(*) filter (where ${tasks.status} = 'done')`.mapWith(Number),
+  }).from(tasks).where(inArray(tasks.parentId, taskIds)).groupBy(tasks.parentId);
+  for (const r of rows) if (r.id) m.set(r.id, { done: r.done, total: r.total });
   return m;
 }
 
@@ -123,15 +136,17 @@ export async function getComments(parentType: "task" | "request" | "page", paren
 
 export { PRAYERS };
 
+/** Steps under each task: its sub-tasks plus its checklist items. */
 export async function checklistCounts(taskIds: string[]) {
   const m = new Map<string, { done: number; total: number }>();
   if (!taskIds.length) return m;
-  const rows = await db.select({
+  const [rows, subs] = await Promise.all([db.select({
     id: schema.checklistItems.taskId,
     total: count(),
     done: sql<number>`count(*) filter (where ${schema.checklistItems.done})`.mapWith(Number),
-  }).from(schema.checklistItems).where(inArray(schema.checklistItems.taskId, taskIds)).groupBy(schema.checklistItems.taskId);
+  }).from(schema.checklistItems).where(inArray(schema.checklistItems.taskId, taskIds)).groupBy(schema.checklistItems.taskId), subtaskCounts(taskIds)]);
   for (const r of rows) m.set(r.id, { done: r.done, total: r.total });
+  for (const [id, s] of subs) { const c = m.get(id) ?? { done: 0, total: 0 }; m.set(id, { done: c.done + s.done, total: c.total + s.total }); }
   return m;
 }
 
@@ -139,3 +154,11 @@ export const getProjects = cache(async () =>
   db.select({ id: schema.projects.id, name: schema.projects.name, color: schema.projects.color }).from(schema.projects)
     .where(eq(schema.projects.archived, false)).orderBy(asc(schema.projects.name)));
 export type ProjectOption = Awaited<ReturnType<typeof getProjects>>[number];
+
+/** Titles of the parents of these sub-tasks, for "part of …" labels in lists. */
+export async function parentTitles(parentIds: (string | null)[]) {
+  const ids = [...new Set(parentIds.filter((x): x is string => !!x))];
+  if (!ids.length) return new Map<string, string>();
+  const rows = await db.select({ id: tasks.id, title: tasks.title }).from(tasks).where(inArray(tasks.id, ids));
+  return new Map(rows.map((r) => [r.id, r.title]));
+}

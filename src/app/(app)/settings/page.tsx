@@ -9,6 +9,7 @@ import { offsiteName } from "@/lib/offsite";
 import { BackupNow, RestoreFile } from "@/components/backup-client";
 import { SettingsForm, SignOutEverywhere } from "@/components/settings-client";
 import { PushSettings } from "@/components/push-toggle";
+import { PhoneApp } from "@/components/app-client";
 
 export const metadata = { title: "Settings" };
 
@@ -108,6 +109,10 @@ export default async function SettingsPage() {
         <p className="mb-3 text-ink-2">The phone app reminds you at a task's time, after each part of the day, and at these two moments.</p>
         <ReminderTimes morning={me.morningAt} evening={me.eveningAt} faith={me.faithMode} />
       </section>
+      <section className="mt-6 rounded-lg border border-line bg-surface p-5">
+        <h2 className="mb-3 text-[16px]">Phone app</h2>
+        <PhoneApp />
+      </section>
       {admin && (
         <section className="mt-6 rounded-lg border border-line bg-surface p-5">
           <h2 className="mb-3 text-[16px]">Workspace security</h2>
@@ -122,7 +127,7 @@ export default async function SettingsPage() {
       <section className="mt-6 rounded-lg border border-line bg-surface p-5">
         <h2 className="mb-3 text-[15px] font-semibold">Keyboard shortcuts</h2>
         <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-ink-2">
-          {[["⌘ K", "Search or jump anywhere"], ["C", "New task"], ["U", "Ask someone for an update"], ["G then D", "Today"], ["G then T", "Tasks"], ["G then R", "Requests"], ["G then O", "OKRs"], ["G then W", "Weekly review"], ["G then I", "Inbox"], ["⌘ ↵", "Save or send"]].map(([k, v]) => (
+          {[["⌘ K", "Search or jump anywhere"], ["C", "New task"], ["U", "Ask someone for an update"], ["G then D", "Today"], ["G then T", "Tasks"], ["G then R", "Requests"], ["G then O", "OKRs"], ["G then W", "Weekly review"], ["G then I", "Inbox"], ["G then M", "Goals map"], ["A", "Ask Niyyah"], ["↵", "Save in quick add"]].map(([k, v]) => (
             <Fragment key={k}><dt className="flex gap-1">{k.split(" ").map((p, i) => p === "then" ? <span key={i} className="px-0.5 text-ink-3">then</span> : <kbd key={i}>{p}</kbd>)}</dt><dd>{v}</dd></Fragment>
           ))}
         </dl>

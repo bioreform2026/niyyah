@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { RestoreProject } from "@/components/archive-client";
 import { asc, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireUser } from "@/lib/auth";
@@ -14,10 +15,11 @@ const STATUS = { active: ["inprogress", "Active"], paused: ["moved", "Paused"], 
 export default async function ProjectsPage() {
   const me = await requireUser();
   const T = schema.tasks;
-  const [rows, team, counts] = await Promise.all([
+  const [rows, team, counts, archived] = await Promise.all([
     db.select().from(schema.projects).where(eq(schema.projects.archived, false)).orderBy(asc(schema.projects.name)),
     getTeam(),
     db.select({ id: T.projectId, total: sql<number>`count(*)`.mapWith(Number), done: sql<number>`count(*) filter (where ${T.status} = 'done')`.mapWith(Number) }).from(T).groupBy(T.projectId),
+    db.select({ id: schema.projects.id, name: schema.projects.name }).from(schema.projects).where(eq(schema.projects.archived, true)).orderBy(asc(schema.projects.name)),
   ]);
   const byId = new Map(team.map((u) => [u.id, u]));
   const c = new Map(counts.map((x) => [x.id, x]));
@@ -49,6 +51,14 @@ export default async function ProjectsPage() {
             </tbody>
           </table>
         </div>
+      )}
+      {archived.length > 0 && (
+        <details className="mt-8">
+          <summary className="cursor-pointer text-ink-2 hover:text-ink">Archived projects ({archived.length})</summary>
+          <ul className="mt-2 divide-y divide-line rounded-md border border-line">
+            {archived.map((a) => <li key={a.id} className="flex items-center gap-3 px-3 py-2"><span className="min-w-0 flex-1 truncate">{a.name}</span><RestoreProject id={a.id} /></li>)}
+          </ul>
+        </details>
       )}
     </div>
   );

@@ -48,7 +48,9 @@ async function main() {
       await tx.execute(sql.raw(`TRUNCATE ${names} CASCADE`));
     }
     for (const [name] of TABLES) {
-      const rows = doc.tables[name] ?? [];
+      let rows = doc.tables[name] ?? [];
+      // sub-tasks point at their parent in the same table: parents go in first
+      if (name === "tasks") rows = [...rows].sort((a, b) => Number(!!(a as { parent_id?: string }).parent_id) - Number(!!(b as { parent_id?: string }).parent_id));
       // json_populate_recordset maps each JSON object back onto the table's own columns and types
       // only the columns the backup has: columns added since then take their defaults
       for (let i = 0; i < rows.length; i += 500) {

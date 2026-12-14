@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the app icon: jump straight to these -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="new_task" android:enabled="true" android:icon="@mipmap/ic_launcher_round" android:shortcutShortLabel="@string/sc_task">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="in.bioreform.niyyah" android:targetClass="in.bioreform.niyyah.MainActivity" android:data="https://niyyah-iota.vercel.app/?compose=task" />
+    </shortcut>
+    <shortcut android:shortcutId="ask" android:enabled="true" android:icon="@mipmap/ic_launcher_round" android:shortcutShortLabel="@string/sc_ask">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="in.bioreform.niyyah" android:targetClass="in.bioreform.niyyah.MainActivity" android:data="https://niyyah-iota.vercel.app/?ask=1" />
+    </shortcut>
+    <shortcut android:shortcutId="update" android:enabled="true" android:icon="@mipmap/ic_launcher_round" android:shortcutShortLabel="@string/sc_update">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="in.bioreform.niyyah" android:targetClass="in.bioreform.niyyah.MainActivity" android:data="https://niyyah-iota.vercel.app/?compose=update" />
+    </shortcut>
+</shortcuts>

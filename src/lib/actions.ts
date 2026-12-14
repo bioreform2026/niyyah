@@ -286,6 +286,7 @@ const taskInput = z.object({
   block: z.enum(["fajr", "dhuhr", "asr", "maghrib", "isha"]).optional().nullable(),
   keyResultId: z.string().uuid().optional().nullable(),
   projectId: z.string().uuid().optional().nullable(),
+  parentId: z.string().uuid().optional().nullable(),
 });
 
 const taskPatch = z.object({
@@ -312,9 +313,19 @@ export async function createTask(input: z.input<typeof taskInput>) {
   const me = await requireUser();
   const { remindBefore, ...data } = taskInput.parse(input);
   if (data.dueTime && !data.dueDate) data.dueDate = todayIn(me.timezone);
+  let position = 0;
+  if (data.parentId) {
+    // sub-tasks: one level deep, inside a task you can change, in the parent's project
+    const parent = await taskFor(me, data.parentId);
+    if (parent.parentId) deny("Sub-tasks can't have their own sub-tasks. Add a checklist instead.");
+    data.projectId ??= parent.projectId;
+    data.assigneeId ??= parent.assigneeId;
+    const [{ n }] = await db.select({ n: count() }).from(tasks).where(eq(tasks.parentId, parent.id));
+    position = n;
+  }
   const assigneeId = data.assigneeId ?? me.id;
   const remindAt = await reminderFor(assigneeId, data.dueDate, data.dueTime, remindBefore);
-  const [t] = await db.insert(tasks).values({ ...data, assigneeId, remindAt, creatorId: me.id }).returning();
+  const [t] = await db.insert(tasks).values({ ...data, assigneeId, remindAt, position, creatorId: me.id }).returning();
   await db.insert(schema.taskEvents).values({ taskId: t.id, actorId: me.id, field: "created" });
   await notify(t.assigneeId, me.id, `${me.name} assigned you “${t.title}”`, `/tasks/${t.number}`);
   refresh();
@@ -370,9 +381,23 @@ export async function snoozeTask(id: string, preset: "1h" | "3h" | "tonight" | "
   refresh();
 }
 
+/** Ticks a task on or off. When that finishes the last open sub-task, says so, so the parent can be closed too. */
 export async function toggleTask(id: string) {
-  const [t] = await db.select({ status: tasks.status }).from(tasks).where(eq(tasks.id, id));
-  await updateTask(id, { status: t?.status === "done" ? "todo" : "done" });
+  const [t] = await db.select({ status: tasks.status, parentId: tasks.parentId }).from(tasks).where(eq(tasks.id, id));
+  const next = t?.status === "done" ? "todo" : "done";
+  await updateTask(id, { status: next });
+  if (next !== "done" || !t?.parentId) return { parentReady: null };
+  const [p] = await db.select({ id: tasks.id, title: tasks.title, status: tasks.status }).from(tasks).where(eq(tasks.id, t.parentId));
+  const [{ open }] = await db.select({ open: count() }).from(tasks).where(and(eq(tasks.parentId, t.parentId), sql`${tasks.status} <> 'done'`));
+  return { parentReady: p && p.status !== "done" && open === 0 ? { id: p.id, title: p.title } : null };
+}
+
+export async function reorderSubtasks(parentId: string, ids: string[]) {
+  const me = await requireUser();
+  await taskFor(me, parentId);
+  const ok = z.array(z.string().uuid()).max(200).parse(ids);
+  for (const [i, id] of ok.entries()) await db.update(tasks).set({ position: i }).where(and(eq(tasks.id, id), eq(tasks.parentId, parentId)));
+  refresh();
 }
 
 export async function deleteTask(id: string, opts?: { stay?: boolean }) {
@@ -716,6 +741,32 @@ export async function checkInKeyResult(id: string, value: number, confidence: nu
   refresh();
 }
 
+/** Removes a check-in (a typo, a wrong number). The key result falls back to the check-in before it. */
+export async function deleteCheckin(id: string) {
+  const me = await requireUser();
+  const [c] = await db.select().from(krCheckins).where(eq(krCheckins.id, id));
+  if (!c) return;
+  const kr = await krFor(me, c.keyResultId);
+  await db.delete(krCheckins).where(eq(krCheckins.id, id));
+  const [prev] = await db.select().from(krCheckins).where(eq(krCheckins.keyResultId, c.keyResultId)).orderBy(sql`${krCheckins.createdAt} desc`).limit(1);
+  await db.update(keyResults).set({ currentValue: prev?.value ?? kr.startValue, confidence: prev?.confidence ?? 7 }).where(eq(keyResults.id, c.keyResultId));
+  await audit(me.id, "kr.checkin_deleted", `${kr.title}: ${c.value}`);
+  refresh();
+}
+
+/** Edits a check-in's note or confidence; the number itself is changed by a new check-in. */
+export async function editCheckin(id: string, patch: { note?: string | null; confidence?: number }) {
+  const me = await requireUser();
+  const [c] = await db.select().from(krCheckins).where(eq(krCheckins.id, id));
+  if (!c) return;
+  await krFor(me, c.keyResultId);
+  const v: Partial<typeof krCheckins.$inferInsert> = {};
+  if (patch.note !== undefined) v.note = patch.note?.trim().slice(0, 2000) || null;
+  if (patch.confidence !== undefined) { if (!Number.isInteger(patch.confidence) || patch.confidence < 1 || patch.confidence > 10) deny("Confidence is 1 to 10"); v.confidence = patch.confidence; }
+  await db.update(krCheckins).set(v).where(eq(krCheckins.id, id));
+  refresh();
+}
+
 /* ---------------- team ---------------- */
 
 const memberInput = z.object({
@@ -976,6 +1027,29 @@ export async function markAllRead() {
   const me = await currentUser();
   if (!me) return;
   await db.update(notifications).set({ readAt: new Date() }).where(and(eq(notifications.userId, me.id), isNull(notifications.readAt)));
+  refresh();
+}
+
+/** Clears notifications already read, or a single one. */
+export async function clearNotifications(id?: string) {
+  const me = await requireUser();
+  if (id) await db.delete(notifications).where(and(eq(notifications.id, id), eq(notifications.userId, me.id)));
+  else await db.delete(notifications).where(and(eq(notifications.userId, me.id), sql`${notifications.readAt} is not null`));
+  refresh();
+}
+
+/** Deletes an archived page for good, with its versions and comments. Admins only. */
+export async function deletePageForever(id: string) {
+  const me = await requireAdmin();
+  const [p] = await db.select().from(schema.pages).where(eq(schema.pages.id, id));
+  if (!p) return;
+  if (!p.archived) deny("Archive the page first");
+  const kids = await db.select({ id: schema.pages.id }).from(schema.pages).where(eq(schema.pages.parentId, id));
+  for (const k of kids) await db.update(schema.pages).set({ parentId: p.parentId }).where(eq(schema.pages.id, k.id));
+  await db.delete(schema.pageVersions).where(eq(schema.pageVersions.pageId, id));
+  await db.delete(comments).where(and(eq(comments.parentType, "page"), eq(comments.parentId, id)));
+  await db.delete(schema.pages).where(eq(schema.pages.id, id));
+  await audit(me.id, "page.deleted", p.title);
   refresh();
 }
 

@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { Plus, MessageSquareMore, LifeBuoy, CornerDownRight } from "lucide-react";
 import { db, schema } from "@/db";
 import { requireUser } from "@/lib/auth";
-import { checklistCounts, dayStreak, getKrOptions, getTeam, getToday, salahStreak, taskTallies } from "@/lib/queries";
+import { parentTitles, checklistCounts, dayStreak, getKrOptions, getTeam, getToday, salahStreak, taskTallies } from "@/lib/queries";
 import { addDays, dueLabel, currentBlockId, dayBlocks, fmtTime, prettyDate, quarterOf, salahTimes, todayIn, weekday } from "@/lib/time";
 import { krProgress, quarterElapsed, health } from "@/lib/okr";
 import { DayArc } from "@/components/day-arc";
@@ -13,7 +13,11 @@ import { TaskRow, type RowTask } from "@/components/task-row";
 import { CloseDay } from "@/components/muhasabah";
 import { Rollover } from "@/components/rollover";
 import { PushNudge } from "@/components/push-toggle";
-import { Avatar, ComposeButton, ProgressBar } from "@/components/ui";
+import { Avatar, ComposeButton, ProgressBar, ProgressRing } from "@/components/ui";
+import { goalTree } from "@/lib/goals";
+import { objP, ACCENTS } from "@/lib/goal-math";
+import { Sparkles, Orbit, PartyPopper } from "lucide-react";
+import { AskChip } from "@/components/ask-chip";
 import type { Prayer, SalahStatus, Task } from "@/db/schema";
 
 export const metadata = { title: "Today" };
@@ -29,12 +33,16 @@ export default async function TodayPage() {
       .where(and(eq(schema.keyResults.ownerId, me.id), eq(schema.objectives.quarter, quarter), eq(schema.objectives.archived, false))),
   ]);
   const krIds = myKrs.map((k) => k.kr.id);
-  const [steps, tallies, lastCheckins] = await Promise.all([
+  const [steps, tallies, lastCheckins, parents, tree] = await Promise.all([
     checklistCounts(d.myTasks.map((t) => t.id)),
     taskTallies(krIds),
     krIds.length ? db.select({ id: schema.krCheckins.keyResultId, at: sql<string>`max(${schema.krCheckins.createdAt})` })
       .from(schema.krCheckins).where(inArray(schema.krCheckins.keyResultId, krIds)).groupBy(schema.krCheckins.keyResultId) : Promise.resolve([]),
+    parentTitles(d.myTasks.map((t) => t.parentId)),
+    goalTree(quarter),
   ]);
+  // goals this person is part of: owns it, owns a key result, or has work linked to it
+  const myGoals = tree.map((o, i) => ({ o, i, p: objP(o) })).filter(({ o }) => o.ownerId === me.id || o.krs.some((k) => k.ownerId === me.id || k.tasks.some((t) => t.assigneeId === me.id || t.subs.some((x) => x.assigneeId === me.id)))).slice(0, 4);
   const { today } = d;
   const blocks = dayBlocks(me, today);
   const now = new Date();
@@ -50,9 +58,11 @@ export default async function TodayPage() {
     dueLabel: t.dueDate && t.dueDate < today ? prettyDate(t.dueDate, today) : t.dueDate === today && t.dueTime ? dueLabel(t.dueDate, t.dueTime, today) : null,
     overdue: !!t.dueDate && t.dueDate < today,
     assignee: byId.get(t.creatorId), showAssignee: t.creatorId !== me.id, repeat: !!t.routineId, checklist: steps.get(t.id),
+    meta: t.parentId && parents.get(t.parentId) ? `in ${parents.get(t.parentId)}` : null,
   });
   const open = d.myTasks.filter((t) => t.status !== "done");
   const doneToday = d.myTasks.filter((t) => t.status === "done");
+  const dayTotal = doneToday.length + d.myTasks.filter((t) => t.status !== "done" && (!t.dueDate || t.dueDate <= today)).length;
   const overdue = open.filter((t) => t.dueDate && t.dueDate < today && !t.routineId).length;
   const anytime = open.filter((t) => !t.block);
   const inBlock = (b: Prayer) => open.filter((t) => t.block === b);
@@ -85,28 +95,67 @@ export default async function TodayPage() {
   const arcBlocks = blocks.map((b) => ({ id: b.id, label: b.label, arabic: b.arabic, start: b.start.toISOString(), end: b.end.toISOString(), time: fmtTime(b.start, me.timezone) }));
 
   return (
+    <div className="min-h-full bg-[#F7F8F9]">
     <div className="mx-auto max-w-[1180px] px-5 py-7 md:px-8">
-      <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
-        <div>
+      <header className="mb-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="min-w-0">
           <p className="text-ink-3">{greg}{me.faithMode && <span className="ml-2 text-ink-3/80">{hijri}</span>}</p>
-          <h1 className="text-[24px] leading-7">{greeting}</h1>
-          <p className="mt-0.5 text-ink-2">
+          <h1 className="text-[28px] font-semibold leading-8 tracking-[-0.01em]">{greeting}</h1>
+          <p className="mt-1 text-ink-2">
             {me.faithMode
               ? <>You're between {blocks[curIdx].label} and {nextBlock ? `${nextBlock.label} at ${fmtTime(nextBlock.start, me.timezone)}` : "Fajr"}.{isFriday && " Jumu'ah Mubarak."}</>
               : <>It's {blocks[curIdx].label.toLowerCase()}. {open.length ? `${open.length} thing${open.length === 1 ? "" : "s"} on your plate.` : "Your plate is clear."}</>}
           </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <ComposeButton kind="task" defaults={{ block: cur, dueDate: today }} className="btn btn-primary"><Plus size={15} /> Add task</ComposeButton>
+            <ComposeButton kind="request" defaults={{ reqType: "update" }} className="btn btn-line"><MessageSquareMore size={15} /> Ask for update</ComposeButton>
+            <AskChip prompt="What should I focus on today?"><Sparkles size={15} /> Plan my day</AskChip>
+          </div>
         </div>
-        <div className="flex gap-2">
-          <ComposeButton kind="request" defaults={{ reqType: "update" }} className="btn btn-line"><MessageSquareMore size={15} /> Ask for update</ComposeButton>
-          <ComposeButton kind="task" defaults={{ block: cur, dueDate: today }} className="btn btn-primary"><Plus size={15} /> Add task</ComposeButton>
+        <div className="flex items-center gap-4 rounded-lg border border-line bg-surface px-4 py-3 shadow-[var(--shadow-raised)]">
+          <ProgressRing value={dayTotal ? doneToday.length / dayTotal : 0} size={64} stroke={7} label={`${doneToday.length} of ${dayTotal} done today`} />
+          <div>
+            <p className="text-[13px] font-semibold text-ink-3">Today</p>
+            <p className="text-[22px] font-semibold leading-7 tabular-nums text-ink">{doneToday.length}<span className="text-ink-3">/{dayTotal}</span></p>
+            <p className="text-[12px] text-ink-3">{dayTotal === 0 ? "Nothing due yet" : doneToday.length >= dayTotal ? "All done" : `${dayTotal - doneToday.length} to go`}</p>
+          </div>
         </div>
       </header>
 
       <DayArc blocks={arcBlocks} faith={me.faithMode} sunrise={times?.sunrise.toISOString()} />
 
+      {myGoals.length > 0 && (
+        <section aria-labelledby="goals-h" className="mt-6">
+          <div className="mb-2 flex items-center justify-between">
+            <h2 id="goals-h" className="text-[15px] font-semibold">Your goals this quarter</h2>
+            <Link href="/goals" className="flex items-center gap-1 text-xs text-ink-3 hover:text-forest"><Orbit size={13} /> Goals map</Link>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {myGoals.map(({ o, i, p }) => (
+              <Link key={o.id} href="/goals" className="flex items-center gap-3 rounded-lg border border-line bg-surface p-3 shadow-[var(--shadow-raised)] transition-shadow hover:shadow-[var(--shadow-overlay)]" style={{ borderTop: `3px solid ${ACCENTS[i % ACCENTS.length]}` }}>
+                <ProgressRing value={p} size={48} stroke={5} />
+                <div className="min-w-0">
+                  <p className="line-clamp-2 text-[14px] font-medium leading-snug text-ink">{o.title}</p>
+                  <p className="mt-0.5 text-[12px] text-ink-3">{o.krs.length} key result{o.krs.length === 1 ? "" : "s"}</p>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
       <div className="mt-7 grid grid-cols-[minmax(0,1fr)] gap-7 lg:grid-cols-[1fr_340px]">
         <section aria-label="Your day" className="min-w-0 space-y-6">
           <PushNudge />
+          {dayTotal > 0 && doneToday.length >= dayTotal && open.filter((t) => t.dueDate && t.dueDate <= today).length === 0 && (
+            <div className="flex items-center gap-4 rounded-lg border border-[#B3DF72] bg-[#EFFFD6] px-4 py-3.5">
+              <PartyPopper size={22} className="flex-none text-[#4C6B1F]" />
+              <div>
+                <p className="font-semibold text-[#37471F]">{me.faithMode ? "Alhamdulillah, everything due today is done." : "Everything due today is done."}</p>
+                <p className="text-[13px] text-[#4C6B1F]">{doneToday.length} finished. Pull something forward from tomorrow, or close the day.</p>
+              </div>
+            </div>
+          )}
           {overdue > 0 && <Rollover count={overdue} />}
           {anytime.length > 0 && (
             <Group title="Anytime today" note={`${anytime.length} open`}>
@@ -186,20 +235,21 @@ export default async function TodayPage() {
         </aside>
       </div>
     </div>
+    </div>
   );
 }
 
 function Group({ title, arabic, note, current, past, add, children }: { title: string; arabic?: string; note?: string; current?: boolean; past?: boolean; add?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className={clsx("relative", past && "opacity-70")}>
-      <div className="mb-1 flex items-center gap-2 border-b border-line-2 px-2 pb-1.5">
+    <div className={clsx("relative overflow-hidden rounded-lg border bg-surface shadow-[var(--shadow-raised)]", current ? "border-[#8FB8F6]" : "border-line", past && "opacity-75")}>
+      <div className={clsx("flex items-center gap-2 border-b px-3 py-2", current ? "border-[#CFE1FD] bg-[#F5F9FF]" : "border-line-2")}>
         {current && <span className="h-2 w-2 rounded-full bg-dawn shadow-[0_0_0_3px_#F6ECD8]" aria-label="Now" />}
         <h2 className={clsx("text-[15px] font-semibold", current && "text-ink")}>{title}</h2>
         {arabic && <span className="font-arabic text-base text-ink-3" lang="ar">{arabic}</span>}
         {note && <span className="text-xs text-ink-3">{note}</span>}
         <span className="ml-auto">{add}</span>
       </div>
-      {children}
+      <div className="p-1">{children}</div>
     </div>
   );
 }

@@ -6,15 +6,17 @@ import { requireUser } from "@/lib/auth";
 import { getTeam } from "@/lib/queries";
 import { Avatar, Empty, PageHeader } from "@/components/ui";
 import { PageTree, type TreeNode } from "@/components/page-tree";
+import { RestorePage } from "@/components/archive-client";
 
 export const metadata = { title: "Pages" };
 
 export default async function PagesIndex() {
-  await requireUser();
-  const [rows, team] = await Promise.all([
+  const me = await requireUser();
+  const [rows, team, archived] = await Promise.all([
     db.select({ id: schema.pages.id, number: schema.pages.number, title: schema.pages.title, parentId: schema.pages.parentId, updatedAt: schema.pages.updatedAt, updatedById: schema.pages.updatedById })
       .from(schema.pages).where(eq(schema.pages.archived, false)).orderBy(asc(schema.pages.position), asc(schema.pages.createdAt)),
     getTeam(true),
+    db.select({ id: schema.pages.id, title: schema.pages.title, updatedAt: schema.pages.updatedAt }).from(schema.pages).where(eq(schema.pages.archived, true)).orderBy(desc(schema.pages.updatedAt)).limit(50),
   ]);
   const byId = new Map(team.map((u) => [u.id, u]));
   const ids = new Set(rows.map((r) => r.id));
@@ -53,6 +55,20 @@ export default async function PagesIndex() {
             </ul>
           </aside>
         </div>
+      )}
+      {archived.length > 0 && (
+        <details className="mt-8">
+          <summary className="cursor-pointer text-ink-2 hover:text-ink">Archived pages ({archived.length})</summary>
+          <ul className="mt-2 divide-y divide-line rounded-md border border-line">
+            {archived.map((a) => (
+              <li key={a.id} className="flex items-center gap-3 px-3 py-2">
+                <span className="min-w-0 flex-1 truncate">{a.title || "Untitled"}</span>
+                <span className="text-[12px] text-ink-3">{a.updatedAt.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span>
+                <RestorePage id={a.id} canDelete={me.role === "admin"} />
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
     </div>
   );

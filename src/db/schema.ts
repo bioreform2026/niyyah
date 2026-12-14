@@ -1,5 +1,5 @@
 import {
-  pgTable, uuid, text, boolean, timestamp, integer, doublePrecision, serial, uniqueIndex, index, pgEnum, jsonb,
+  pgTable, uuid, text, boolean, timestamp, integer, doublePrecision, serial, uniqueIndex, index, pgEnum, jsonb, type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
 export const roleEnum = pgEnum("role", ["admin", "member"]);
@@ -128,6 +128,9 @@ export const routines = pgTable("routines", {
 
 export const tasks = pgTable("tasks", {
   id: uuid("id").primaryKey().defaultRandom(),
+  /** Set on sub-tasks: the task they belong to. One level deep. Deleting the parent deletes them. */
+  parentId: uuid("parent_id").references((): AnyPgColumn => tasks.id, { onDelete: "cascade" }),
+  position: integer("position").notNull().default(0),
   number: serial("number").notNull(),
   title: text("title").notNull(),
   description: text("description"),
@@ -146,7 +149,7 @@ export const tasks = pgTable("tasks", {
   completedAt: timestamp("completed_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [index("tasks_assignee_idx").on(t.assigneeId), index("tasks_kr_idx").on(t.keyResultId), uniqueIndex("tasks_number_idx").on(t.number), uniqueIndex("tasks_routine_day_idx").on(t.routineId, t.dueDate), index("tasks_remind_idx").on(t.assigneeId, t.remindAt)]);
+}, (t) => [index("tasks_assignee_idx").on(t.assigneeId), index("tasks_kr_idx").on(t.keyResultId), uniqueIndex("tasks_number_idx").on(t.number), uniqueIndex("tasks_routine_day_idx").on(t.routineId, t.dueDate), index("tasks_remind_idx").on(t.assigneeId, t.remindAt), index("tasks_parent_idx").on(t.parentId)]);
 
 export const checklistItems = pgTable("checklist_items", {
   id: uuid("id").primaryKey().defaultRandom(),

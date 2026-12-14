@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import clsx from "clsx";
 import { AlarmClock, Check, Repeat, Target } from "lucide-react";
 import { snoozeTask, toggleTask } from "@/lib/actions";
-import { Avatar, Menu, MenuItem, PriorityIcon, toast } from "./ui";
+import { Avatar, Menu, MenuItem, PriorityIcon, ProgressRing, toast } from "./ui";
+import { updateTask } from "@/lib/actions";
 import { buzz } from "@/lib/native";
 
 export type RowTask = {
@@ -30,8 +31,9 @@ export function TaskRow({ t }: { t: RowTask }) {
     const next = !done;
     setDone(next);
     if (next) buzz();
-    await toggleTask(t.id);
+    const r = await toggleTask(t.id);
     if (next) toast({ text: `Done: ${t.title}`, action: { label: "Undo", run: () => toggleTask(t.id).then(() => router.refresh()) } });
+    if (r?.parentReady) toast({ text: `That was the last step of “${r.parentReady.title}”. Close it too?`, action: { label: "Mark done", run: () => updateTask(r.parentReady!.id, { status: "done" }).then(() => router.refresh()) } });
   });
   const snooze = (p: Preset) => start(async () => {
     setTray(false);
@@ -72,7 +74,12 @@ export function TaskRow({ t }: { t: RowTask }) {
           {t.status === "doing" && !done && <span className="lozenge lz-inprogress flex-none">In progress</span>}
         </Link>
         <div className="flex flex-none items-center gap-2.5 text-xs text-ink-3">
-          {t.checklist && t.checklist.total > 0 && <span className={clsx("tabular-nums", t.checklist.done === t.checklist.total && "text-forest")}>{t.checklist.done}/{t.checklist.total}</span>}
+          {t.checklist && t.checklist.total > 0 && (
+            <span className="flex items-center gap-1 tabular-nums" title={`${t.checklist.done} of ${t.checklist.total} steps done`}>
+              <ProgressRing value={t.checklist.done / t.checklist.total} size={16} stroke={2.5} showPct={false} />
+              <span className={clsx(t.checklist.done === t.checklist.total && "text-[#216E4E]")}>{t.checklist.done}/{t.checklist.total}</span>
+            </span>
+          )}
           {t.meta && <span className="hidden sm:inline">{t.meta}</span>}
           {t.kr && <span className="hidden max-w-44 items-center gap-1 truncate rounded-sm bg-line-2 px-1.5 leading-5 text-ink-2 md:inline-flex" title={t.kr}><Target size={11} className="flex-none text-forest" /><span className="truncate">{t.kr}</span></span>}
           {t.dueLabel && <span className={clsx(t.overdue && !done && "font-medium text-urgent")}>{t.dueLabel}</span>}

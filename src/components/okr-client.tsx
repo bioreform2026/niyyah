@@ -4,7 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Archive, Pencil, Plus, Trash2 } from "lucide-react";
 import { Modal, ModalHead } from "./ui";
-import { checkInKeyResult, createKeyResult, createObjective, deleteKeyResult, deleteObjective, updateKeyResult, updateObjective } from "@/lib/actions";
+import { deleteCheckin, editCheckin, checkInKeyResult, createKeyResult, createObjective, deleteKeyResult, deleteObjective, updateKeyResult, updateObjective } from "@/lib/actions";
 import type { Member } from "@/lib/queries";
 
 function Footer({ onCancel, pending, label, onSave }: { onCancel: () => void; pending: boolean; label: string; onSave: () => void }) {
@@ -207,9 +207,17 @@ export function EditKeyResult({ kr, team, history }: { kr: KR; team: Member[]; h
               {history.length ? (
                 <ol className="max-h-56 space-y-2 overflow-y-auto rounded-md border border-line-2 p-2">
                   {history.map((c) => (
-                    <li key={c.id} className="text-[13px]">
-                      <span className="font-medium">{fmt(c.value)}</span>
-                      <span className="text-ink-3"> confidence {c.confidence}/10, {c.by ? `${c.by}, ` : ""}{new Date(c.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span>
+                    <li key={c.id} className="group text-[13px]">
+                      <div className="flex items-baseline gap-1">
+                        <span className="min-w-0 flex-1">
+                          <span className="font-medium">{fmt(c.value)}</span>
+                          <span className="text-ink-3"> confidence {c.confidence}/10, {c.by ? `${c.by}, ` : ""}{new Date(c.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span>
+                        </span>
+                        <button className="text-ink-3 hover:text-ink md:opacity-0 md:group-hover:opacity-100" aria-label="Edit note"
+                          onClick={() => { const n = prompt("Note for this check-in", c.note ?? ""); if (n !== null) void editCheckin(c.id, { note: n }); }}><Pencil size={12} /></button>
+                        <button className="text-ink-3 hover:text-urgent md:opacity-0 md:group-hover:opacity-100" aria-label="Delete check-in"
+                          onClick={() => confirm("Delete this check-in? The key result goes back to the one before it.") && void deleteCheckin(c.id)}><Trash2 size={12} /></button>
+                      </div>
                       {c.note && <p className="text-ink-2">{c.note}</p>}
                     </li>
                   ))}
