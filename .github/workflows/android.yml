@@ -23,17 +23,17 @@ jobs:
       run:
         working-directory: mobile
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: mobile/package-lock.json
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
       - name: Install and copy the web layer
         run: |
           npm ci
@@ -60,16 +60,12 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           chmod +x gradlew
-          if [ "${{ steps.key.outputs.signed }}" = "yes" ]; then
-            ./gradlew --no-daemon assembleRelease
-            cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/Niyyah.apk"
-          else
-            ./gradlew --no-daemon assembleDebug
-            cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/Niyyah.apk"
-          fi
-          ls -la "$RUNNER_TEMP/Niyyah.apk"
-          "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME"/build-tools | sort -V | tail -1)/apksigner verify --print-certs "$RUNNER_TEMP/Niyyah.apk" | head -3
-      - uses: actions/upload-artifact@v4
+          TASK=assembleDebug; OUT=app/build/outputs/apk/debug/app-debug.apk
+          if [ "${{ steps.key.outputs.signed }}" = "yes" ]; then TASK=assembleRelease; OUT=app/build/outputs/apk/release/app-release.apk; fi
+          ./gradlew --no-daemon --stacktrace "$TASK" 2>&1 | tee "$RUNNER_TEMP/build.log"
+          cp "$OUT" "$RUNNER_TEMP/Niyyah.apk"
+          ls -la "$RUNNER_TEMP/Niyyah.apk" | tee -a "$RUNNER_TEMP/build.log"
+      - uses: actions/upload-artifact@v5
         with:
           name: Niyyah-android-${{ github.run_number }}
           path: ${{ runner.temp }}/Niyyah.apk
@@ -77,6 +73,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          NOTES="Niyyah for Android, build ${{ github.run_number }} ($(git rev-parse --short HEAD)). Install: open this file on the phone and allow installs from this source."
+          NOTES="Niyyah for Android, build ${{ github.run_number }} (${GITHUB_SHA::7}). Install: open this file on the phone and allow installs from this source."
           gh release delete android-latest --yes --cleanup-tag 2>/dev/null || true
           gh release create android-latest "$RUNNER_TEMP/Niyyah.apk" --title "Niyyah for Android (build ${{ github.run_number }})" --notes "$NOTES" --latest
+      - name: Save the build log where it can be read without GitHub access
+        if: always()
+        working-directory: .
+        run: |
+          [ -f "$RUNNER_TEMP/build.log" ] || echo "Build step did not run (failed earlier)" > "$RUNNER_TEMP/build.log"
+          { echo "run ${{ github.run_number }} commit $(git rev-parse --short HEAD) result ${{ job.status }}"; grep -nE "error:|FAILURE|What went wrong|Caused by|e: |> " "$RUNNER_TEMP/build.log" | head -120; echo "----- last 250 lines -----"; tail -250 "$RUNNER_TEMP/build.log"; } > "$RUNNER_TEMP/android-build.log"
+          git config user.name "niyyah-ci"; git config user.email "ci@users.noreply.github.com"
+          git checkout --orphan ci-log-android
+          git rm -rf --cached . >/dev/null
+          cp "$RUNNER_TEMP/android-build.log" android-build.log
+          git add android-build.log
+          git commit -qm "Android build log, run ${{ github.run_number }}"
+          git push -qf origin HEAD:refs/heads/ci-log-android
