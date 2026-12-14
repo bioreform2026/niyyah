@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
-# Weekly restore drill: take the newest dump from R2, decrypt it, restore it into a throwaway
+# Weekly restore drill: take the newest dump from off-site storage, decrypt it, restore it into a throwaway
 # database and check the data is really there. A backup that has never been restored isn't a backup.
-# Needs: AGE_IDENTITY, RESTORE_URL (empty Postgres), R2_ACCOUNT_ID, R2_BUCKET, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
+# Needs: AGE_IDENTITY, RESTORE_URL (empty Postgres), OFFSITE_ENDPOINT, OFFSITE_BUCKET, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
 set -euo pipefail
-: "${AGE_IDENTITY:?}" "${RESTORE_URL:?}" "${R2_BUCKET:?}"
-ENDPOINT="${R2_ENDPOINT:-https://${R2_ACCOUNT_ID:?}.r2.cloudflarestorage.com}"
+: "${AGE_IDENTITY:?}" "${RESTORE_URL:?}" "${OFFSITE_ENDPOINT:?}"
+ENDPOINT="${OFFSITE_ENDPOINT:?}"
+BUCKET="${OFFSITE_BUCKET:?}"
+# s3.<region>.backblazeb2.com carries its region; others (R2) use "auto"
+export AWS_REGION="$(sed -nE 's#^https?://s3[.-]([a-z0-9-]+)\.(backblazeb2|amazonaws)\.com.*#\1#p' <<<"$ENDPOINT")"
+export AWS_REGION="${AWS_REGION:-${OFFSITE_REGION:-auto}}"
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 
-KEY="$(aws s3api list-objects-v2 --bucket "$R2_BUCKET" --prefix pgdump/ --endpoint-url "$ENDPOINT" --query 'Contents[].[LastModified,Key]' --output text 2>/dev/null | sort | tail -1 | cut -f2)"
-[ -n "$KEY" ] && [ "$KEY" != "None" ] || { echo "No dumps found in R2"; exit 1; }
-aws s3 cp "s3://$R2_BUCKET/$KEY" "$WORK/latest.dump.age" --endpoint-url "$ENDPOINT" --only-show-errors
+KEY="$(aws s3api list-objects-v2 --bucket "$BUCKET" --prefix pgdump/ --endpoint-url "$ENDPOINT" --query 'Contents[].[LastModified,Key]' --output text 2>/dev/null | sort | tail -1 | cut -f2)"
+[ -n "$KEY" ] && [ "$KEY" != "None" ] || { echo "No dumps found in off-site storage"; exit 1; }
+aws s3 cp "s3://$BUCKET/$KEY" "$WORK/latest.dump.age" --endpoint-url "$ENDPOINT" --only-show-errors
 
 printf '%s\n' "$AGE_IDENTITY" > "$WORK/id.txt"; chmod 600 "$WORK/id.txt"
 age --decrypt --identity "$WORK/id.txt" --output "$WORK/latest.dump" "$WORK/latest.dump.age"

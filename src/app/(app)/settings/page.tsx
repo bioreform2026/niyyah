@@ -3,6 +3,7 @@ import { desc, isNotNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { backupStatus } from "@/lib/backup";
+import { offsiteName } from "@/lib/offsite";
 import { BackupNow, RestoreFile } from "@/components/backup-client";
 import { SettingsForm, SignOutEverywhere } from "@/components/settings-client";
 import { PushSettings } from "@/components/push-toggle";
@@ -32,13 +33,13 @@ export default async function SettingsPage() {
       {admin && status && (
         <section className="mt-6 rounded-lg border border-line bg-surface p-5" aria-labelledby="bk-h">
           <h2 id="bk-h" className="mb-1 text-[16px]">Backups</h2>
-          <p className="mb-3 text-ink-2">Every night at 3:00 am the whole database is backed up, encrypted, to Vercel and to a locked Cloudflare R2 bucket that nothing can delete for 90 days. A separate GitHub job makes its own full database dump at 4:00 am and tests a restore every Sunday. Deleted files wait 30 days in the bin below.</p>
+          <p className="mb-3 text-ink-2">Every night at 3:00 am the whole database is backed up, encrypted, to Vercel and to a locked {offsiteName()} bucket that nothing can delete for 90 days. A separate GitHub job makes its own full database dump at 4:00 am and tests a restore every Sunday. Deleted files wait 30 days in the bin below.</p>
           <div className={`mb-3 rounded-md px-3 py-2.5 ${stale ? "bg-urgent-soft" : "bg-success-soft"}`}>
             {lastOk
               ? <p><b className="font-semibold">Last backup: {when(lastOk.createdAt)}</b>, {size(lastOk.bytes)}, {lastOk.rows.toLocaleString("en-IN")} records{lastOk.files ? `, ${lastOk.files} new file copies` : ""}.</p>
               : <p><b className="font-semibold">No backup has run yet.</b> Use Back up now to make the first one.</p>}
             {lastOk && (
-              <p className="mt-1">Off-site copy in Cloudflare R2: {lastOk.offsite === "ok" ? <b className="font-semibold text-success">uploaded and verified</b>
+              <p className="mt-1">Off-site copy in {offsiteName()}: {lastOk.offsite === "ok" ? <b className="font-semibold text-success">uploaded and verified</b>
                 : lastOk.offsite === "off" || !lastOk.offsite ? <b className="font-semibold text-urgent">not set up yet</b>
                 : <b className="font-semibold text-urgent">failed: {lastOk.offsite}</b>}</p>
             )}

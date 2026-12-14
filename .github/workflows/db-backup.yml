@@ -20,7 +20,6 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  AWS_REGION: auto
   AWS_REQUEST_CHECKSUM_CALCULATION: when_required
   AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
 
@@ -43,10 +42,10 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           AGE_RECIPIENT: ${{ vars.AGE_RECIPIENT }}
-          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-          R2_BUCKET: ${{ secrets.R2_BUCKET }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          OFFSITE_ENDPOINT: ${{ secrets.OFFSITE_ENDPOINT }}
+          OFFSITE_BUCKET: ${{ secrets.OFFSITE_BUCKET }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.OFFSITE_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.OFFSITE_SECRET }}
         run: ops/pg-backup.sh
 
   drill:
@@ -76,8 +75,8 @@ jobs:
         env:
           RESTORE_URL: postgres://postgres:drill@localhost:5432/drill
           AGE_IDENTITY: ${{ secrets.AGE_IDENTITY }}
-          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-          R2_BUCKET: ${{ secrets.R2_BUCKET }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          OFFSITE_ENDPOINT: ${{ secrets.OFFSITE_ENDPOINT }}
+          OFFSITE_BUCKET: ${{ secrets.OFFSITE_BUCKET }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.OFFSITE_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.OFFSITE_SECRET }}
         run: ops/pg-drill.sh

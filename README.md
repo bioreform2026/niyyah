@@ -46,10 +46,12 @@ After changing `src/db/schema.ts`, run `npm run db:generate` and commit the new 
 
 **Three copies, two providers, one locked (3-2-1)**
 1. The live database at Neon (6-hour instant restore on the free plan).
-2. Nightly at 3:00 am IST the app exports and encrypts the whole database to Vercel Blob (30 daily, 12 monthly) **and** to the Cloudflare R2 bucket.
-3. Nightly at 4:00 am IST a GitHub Actions job (`.github/workflows/db-backup.yml`), independent of Vercel and the app, takes a native `pg_dump` from Neon, encrypts it to an age public key and stores it in R2. Every Sunday it restores the newest dump into a throwaway Postgres and checks the data. A failed run emails the repo owner.
+2. Nightly at 3:00 am IST the app exports and encrypts the whole database to Vercel Blob (30 daily, 12 monthly) **and** to the off-site bucket in Backblaze B2.
+3. Nightly at 4:00 am IST a GitHub Actions job (`.github/workflows/db-backup.yml`), independent of Vercel and the app, takes a native `pg_dump` from Neon, encrypts it to an age public key and stores it in the B2 bucket. Every Sunday it restores the newest dump into a throwaway Postgres and checks the data. A failed run emails the repo owner.
 
-The R2 bucket has a lock rule: objects can't be deleted or overwritten for 90 days, even with the app's own keys. Keep two-factor login on the Cloudflare account, since an account admin can remove lock rules.
+The B2 bucket has Object Lock with a 90-day default retention: objects can't be deleted or overwritten for 90 days, even with the app's own keys. Keep two-factor login on the Backblaze account. A lifecycle rule removes copies once they are older than the lock, so storage stays small.
+
+Off-site settings (Vercel env and GitHub secrets use the same names): `OFFSITE_ENDPOINT` (the bucket's S3 endpoint, e.g. `https://s3.us-west-004.backblazeb2.com`), `OFFSITE_BUCKET`, `OFFSITE_KEY_ID`, `OFFSITE_SECRET`. Any S3-compatible provider works (Cloudflare R2, Amazon S3); the Settings panel names the provider from the endpoint.
 
 **What's protected in the app**
 - The whole database is exported every night at 3:00 am IST (`/api/cron/backup`), gzipped and encrypted with AES-256-GCM using `BACKUP_KEY`. 30 daily and 12 monthly copies are kept in the private Blob store under `backups/`.
@@ -59,7 +61,7 @@ The R2 bucket has a lock rule: objects can't be deleted or overwritten for 90 da
 
 **Keep `BACKUP_KEY` in a password manager.** Vercel can't show a sensitive variable again, and encrypted backups can't be opened without it. Downloaded `.json.gz` copies don't need the key.
 
-**To restore a GitHub dump** (`pgdump/*.dump.age` in R2): download it, then
+**To restore a GitHub dump** (`pgdump/*.dump.age` in the B2 bucket): download it, then
 ```bash
 age --decrypt -i age-identity.txt -o niyyah.dump niyyah.dump.age
 pg_restore --no-owner --no-privileges --dbname "postgres://...new-branch..." niyyah.dump

@@ -64,7 +64,7 @@ async function protectFiles() {
     if (have.has(to)) continue;
     try { if (await copyFile(a.url, to)) made++; } catch { /* retried next night */ }
   }
-  // and each file once to R2, encrypted like the database backups
+  // and each file once to off-site storage, encrypted like the database backups
   if (offsiteConfigured()) {
     const pending = await db.select({ id: schema.attachments.id }).from(schema.attachments).where(isNull(schema.attachments.offsiteAt)).limit(200);
     for (const a of pending) {
