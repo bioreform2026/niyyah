@@ -1,3 +1,4 @@
+import { SectionTabs } from "@/components/section-tabs";
 import { CalendarCheck } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import Link from "next/link";
@@ -64,7 +65,8 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
 
   return (
     <div className="mx-auto max-w-[1080px] px-5 py-7 md:px-8">
-      <PageHeader title="Weekly review" icon={<CalendarCheck />} tone="amber"
+      <SectionTabs section="goals" current="/review" />
+      <PageHeader hideTitle title="Weekly review" icon={<CalendarCheck />} tone="amber"
         sub={<>{label}: {prettyDate(start)} to {prettyDate(addDays(end, -1))}. What got done, what slipped, and how the goals moved.</>}
         guide={{ id: "review", scene: "review", steps: [
           { title: "Look back", text: "Read what each person finished and what's overdue. No status meeting needed." },

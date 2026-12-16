@@ -1,3 +1,4 @@
+import { SectionTabs } from "@/components/section-tabs";
 import { Orbit } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import Link from "next/link";
@@ -18,7 +19,8 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
   const [tree, team] = await Promise.all([goalTree(quarter), getTeam()]);
   return (
     <div className="mx-auto max-w-[960px] px-5 py-7 md:px-8">
-      <PageHeader title="Goals map" icon={<Orbit />} tone="indigo"
+      <SectionTabs section="goals" current="/goals" />
+      <PageHeader hideTitle title="Goals map" icon={<Orbit />} tone="indigo"
         sub="Every objective, the key results that prove it, and the work under them. Tick things off here and watch the rings fill."
         guide={{ id: "goals", scene: "goals", steps: [
           { title: "Objective", text: "What we want this quarter, in plain words. “Close the ₹1.5 crore round.”" },

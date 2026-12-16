@@ -1,3 +1,4 @@
+import { SectionTabs } from "@/components/section-tabs";
 import { Inbox as InboxIcon } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { desc, eq } from "drizzle-orm";
@@ -27,7 +28,8 @@ export default async function InboxPage() {
   const unread = rows.filter((r) => !r.readAt).length;
   return (
     <div className="mx-auto max-w-[820px] px-5 py-7 md:px-8">
-      <PageHeader title="Inbox" icon={<InboxIcon />} tone="amber"
+      <SectionTabs section="inbox" current="/inbox" />
+      <PageHeader hideTitle title="Inbox" icon={<InboxIcon />} tone="amber"
         sub={unread ? `${unread} new. Everything that needs your attention: assignments, replies, mentions and requests.` : "You're all caught up. Assignments, replies, mentions and requests land here."}
         actions={<>{rows.some((r) => r.readAt) && <ClearRead />}{unread > 0 && <MarkAll />}</>} />
       {!rows.length ? <Empty scene="inbox" title="Nothing here yet">Assignments, replies and update requests show up here.</Empty> : (

@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from "react";
 import clsx from "clsx";
-import { ArrowLeft, ArrowRight, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { Illustration, type Scene } from "./illustrations";
-import { compose } from "./ui";
+import { AskMark, compose } from "./ui";
 
 type Slide = { scene: Scene; title: string; text: string; demo?: React.ReactNode };
 
@@ -46,7 +46,7 @@ export function WelcomeTour({ faith, name }: { faith: boolean; name: string }) {
     { scene: "goals", title: "Goals that fill up as you work", text: "Link a task to a key result. As it and its sub-tasks get done, the rings on Today and the Goals map fill on their own." },
     {
       scene: "requests", title: "Ask, don't chase", text: "Use “Ask for update” instead of WhatsApp follow-ups. And Ask Niyyah answers questions about your work, or turns “do this, this and this” into tasks.",
-      demo: <p className="mx-auto mt-4 inline-flex items-center gap-2 rounded-full bg-gradient-to-br from-[#0B7A5E] to-[#4B4FB8] px-4 py-2 font-medium text-white"><Sparkles size={16} /> Press A anywhere to ask</p>,
+      demo: <p className="mx-auto mt-4 inline-flex items-center gap-2 rounded-md bg-ink px-3.5 py-2 font-medium text-white"><AskMark size={18} /> Press A anywhere to ask</p>,
     },
   ];
   const s = slides[i];
@@ -56,7 +56,7 @@ export function WelcomeTour({ faith, name }: { faith: boolean; name: string }) {
   return (
     <div className="fixed inset-0 z-[70] flex items-end justify-center bg-[#0B1A1480] md:items-center md:p-6" role="dialog" aria-modal="true" aria-label="Welcome to Niyyah">
       <div className="sheet-up w-full max-w-[560px] overflow-hidden rounded-t-2xl bg-surface shadow-[var(--shadow-overlay)] md:rounded-2xl">
-        <div className="relative bg-gradient-to-b from-[#E1F3EC] to-surface px-6 pb-2 pt-8 text-center">
+        <div className="relative bg-paper px-6 pb-2 pt-8 text-center">
           <button className="absolute right-3 top-3 rounded-md px-2 py-1 text-[13px] font-medium text-ink-3 hover:bg-surface hover:text-ink" onClick={close}>Skip</button>
           <div key={i} className="rise"><Illustration scene={s.scene} size={210} className="mx-auto" /></div>
         </div>

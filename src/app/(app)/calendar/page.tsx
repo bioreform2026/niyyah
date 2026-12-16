@@ -1,3 +1,4 @@
+import { SectionTabs } from "@/components/section-tabs";
 import { CalendarDays } from "lucide-react";
 import Link from "next/link";
 import { and, eq, gte, lt, ne, or, sql, type SQL } from "drizzle-orm";
@@ -42,7 +43,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="mx-auto max-w-[1300px] px-5 py-6 md:px-8">
-      <PageHeader title="Calendar" icon={<CalendarDays />} tone="teal" sub="Due dates for tasks and requests. Drag a task to another day to reschedule it."
+      <SectionTabs section="tasks" current="/calendar" />
+      <PageHeader hideTitle title="Calendar" icon={<CalendarDays />} tone="teal" sub="Due dates for tasks and requests. Drag a task to another day to reschedule it."
         actions={<>
           <div className="flex rounded-sm bg-line-2 p-0.5" role="tablist" aria-label="Whose work">
             {(["me", "all"] as const).map((w) => <Link key={w} role="tab" aria-selected={who === w} href={`/calendar?m=${month}&who=${w}`} className={clsx("rounded-sm px-3 py-1 text-[13px] font-medium", who === w ? "bg-surface text-ink shadow-[var(--shadow-raised)]" : "text-ink-2")}>{w === "me" ? "Mine" : "Everyone"}</Link>)}

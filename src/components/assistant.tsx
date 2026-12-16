@@ -6,10 +6,10 @@ import { useRouter } from "next/navigation";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
 import clsx from "clsx";
-import { ArrowUp, Check, Mic, RotateCcw, Sparkles, Square, X } from "lucide-react";
+import { ArrowUp, Check, Mic, RotateCcw, Square, X } from "lucide-react";
 import { createTask, updateTask } from "@/lib/actions";
 import { prettyDate, prettyTime } from "@/lib/quick";
-import { toast } from "./ui";
+import { AskMark, toast } from "./ui";
 import { buzz } from "@/lib/native";
 
 export function askNiyyah(prompt?: string) {
@@ -28,7 +28,7 @@ const STARTERS = [
 
 type SpeechRec = { lang: string; interimResults: boolean; continuous: boolean; start: () => void; stop: () => void; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void; onend: () => void; onerror: () => void };
 
-export function Assistant({ meName, today, faith }: { meName: string; today: string; faith: boolean }) {
+export function Assistant({ meName, today, faith, admin }: { meName: string; today: string; faith: boolean; admin: boolean }) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [listening, setListening] = useState(false);
@@ -83,7 +83,7 @@ export function Assistant({ meName, today, faith }: { meName: string; today: str
       <div className="absolute inset-0 bg-[#050C1F75] md:hidden" onClick={() => setOpen(false)} />
       <div className="sheet-up absolute inset-x-0 bottom-0 flex h-[88dvh] flex-col rounded-t-xl bg-surface shadow-[var(--shadow-overlay)] md:inset-0 md:h-auto md:rounded-none md:border-l md:border-line">
         <header className="flex items-center gap-2.5 border-b border-line px-4 py-3">
-          <span className="grid h-8 w-8 place-items-center rounded-md bg-gradient-to-br from-[#0B7A5E] to-[#4B4FB8] text-white"><Sparkles size={16} /></span>
+          <span className="grid h-8 w-8 place-items-center rounded-md bg-ink text-white"><AskMark size={18} /></span>
           <div className="min-w-0 flex-1">
             <p className="font-semibold leading-tight">Ask Niyyah</p>
             <p className="text-[12px] text-ink-3">Ask about your work, or say what needs doing</p>
@@ -107,12 +107,7 @@ export function Assistant({ meName, today, faith }: { meName: string; today: str
           <div className="space-y-4">
             {messages.map((m) => <Message key={m.id} m={m} today={today} />)}
             {status === "submitted" && <Thinking />}
-            {error && (
-              <div className="rounded-md bg-[#FFECEB] px-3 py-2 text-[13px] text-[#AE2E24]">
-                {/429/.test(error.message) ? "You've asked a lot this hour. Try again shortly." : "That didn't go through."}
-                <button className="ml-2 font-semibold underline" onClick={() => regenerate()}>Try again</button>
-              </div>
-            )}
+            {error && <AiError message={error.message} admin={admin} onRetry={() => regenerate()} />}
           </div>
           <div ref={end} />
         </div>
@@ -279,6 +274,23 @@ function Changes({ changes, today }: { changes: Change[]; today: string }) {
           <button className="btn btn-primary" onClick={apply} disabled={pending}>{pending ? "Applying…" : `Apply ${ok.length} change${ok.length === 1 ? "" : "s"}`}</button>
         </div>
       )}
+    </div>
+  );
+}
+
+function AiError({ message, admin, onRetry }: { message: string; admin: boolean; onRetry: () => void }) {
+  if (/NIYYAH_AI_BILLING/.test(message)) return (
+    <div className="rounded-md border border-[#F5D7A8] bg-dawn-soft px-3 py-2.5 text-[14px] text-warn-text">
+      <p className="font-semibold">The assistant isn't switched on yet.</p>
+      {admin
+        ? <p className="mt-1">Vercel needs a card on file before it releases the free AI credit. Open Vercel, go to <b>AI Gateway</b>, and add a card. It should start working within a minute; usage for a team this size is a few dollars a month at most.</p>
+        : <p className="mt-1">An admin needs to finish one setting in Vercel. Everything else in Niyyah works as usual.</p>}
+    </div>
+  );
+  return (
+    <div className="rounded-md bg-urgent-soft px-3 py-2 text-[14px] text-urgent">
+      {/429|NIYYAH_AI_BUSY/.test(message) ? "You've asked a lot this hour. Try again shortly." : "The assistant couldn't answer just now."}
+      <button className="ml-2 font-semibold underline" onClick={onRetry}>Try again</button>
     </div>
   );
 }

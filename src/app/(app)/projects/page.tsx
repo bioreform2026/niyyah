@@ -1,3 +1,4 @@
+import { SectionTabs } from "@/components/section-tabs";
 import { FolderKanban } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -28,7 +29,8 @@ export default async function ProjectsPage() {
   const today = todayIn(me.timezone);
   return (
     <div className="mx-auto max-w-[1100px] px-5 py-6 md:px-8">
-      <PageHeader title="Projects" icon={<FolderKanban />} tone="green" sub="Big pieces of work, like the Kothur move or the UAE launch, with one person leading each."
+      <SectionTabs section="tasks" current="/projects" />
+      <PageHeader hideTitle title="Projects" icon={<FolderKanban />} tone="green" sub="Big pieces of work, like the Kothur move or the UAE launch, with one person leading each."
         guide={{ id: "projects", scene: "projects", steps: [
           { title: "Create the project", text: "Name it, pick a lead and a target date." },
           { title: "File work under it", text: "Type #project when adding a task, or pick it from the task's details." },

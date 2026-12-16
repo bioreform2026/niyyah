@@ -42,11 +42,11 @@
   --radius-md: 8px;
   --radius-lg: 12px;
 
-  --shadow-raised: 0 1px 2px #17231E0F, 0 0 0 1px #17231E0F;
+  --shadow-raised: 0 0 0 1px #17231E17;   /* flat: an edge, not a floating card */
   --shadow-overlay: 0 12px 32px #17231E29, 0 0 0 1px #17231E14;
 }
 
-html { background: var(--color-paper); color: var(--color-ink); }
+html { background: var(--color-surface); color: var(--color-ink); }
 body { font-family: var(--font-sans); font-size: 15px; line-height: 22px; -webkit-font-smoothing: antialiased; }
 h1, h2, h3 { font-family: var(--font-display); font-weight: 650; letter-spacing: -0.012em; }
 ::selection { background: #C5E9DA; }
@@ -70,7 +70,7 @@ select.field { appearance: none; padding-right: 28px; background-image: url("dat
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: var(--radius-sm); font-weight: 560; white-space: nowrap; cursor: pointer; transition: background .12s, box-shadow .12s, transform .08s; }
 .btn:active:not(:disabled) { transform: translateY(1px); }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
-.btn-primary { background: var(--color-forest); color: #fff; box-shadow: 0 1px 2px #0B7A5E40, inset 0 1px 0 #FFFFFF26; }
+.btn-primary { background: var(--color-forest); color: #fff; }
 .btn-primary:hover { background: var(--color-forest-2); }
 .btn-primary:active { background: #064F3A; }
 .btn-line { background: var(--color-surface); color: var(--color-ink); box-shadow: inset 0 0 0 1px var(--color-line); }
@@ -157,9 +157,9 @@ kbd { font-family: var(--font-sans); font-size: 11px; min-width: 18px; height: 1
 
 /* cards: the one surface every section sits on */
 @layer components {
-  .card { background: var(--color-surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-raised); }
+  .card { background: var(--color-surface); border-radius: 10px; box-shadow: var(--shadow-raised); }
   .card-hover { transition: box-shadow .15s, transform .15s; }
-  .card-hover:hover { box-shadow: 0 6px 18px #17231E1A, 0 0 0 1px #17231E14; transform: translateY(-1px); }
+  .card-hover:hover { box-shadow: 0 0 0 1px #17231E33; }
   .eyebrow-dot { display: inline-block; width: 6px; height: 6px; border-radius: 999px; }
 }
 @keyframes rise { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }

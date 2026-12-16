@@ -1,3 +1,4 @@
+import { SectionTabs } from "@/components/section-tabs";
 import { Target } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import Link from "next/link";
@@ -47,7 +48,8 @@ export default async function OkrsPage({ searchParams }: { searchParams: Promise
 
   return (
     <div className="mx-auto max-w-[1080px] px-5 py-7 md:px-8">
-      <PageHeader title="Objectives and key results" icon={<Target />} tone="indigo"
+      <SectionTabs section="goals" current="/okrs" />
+      <PageHeader hideTitle title="Objectives and key results" icon={<Target />} tone="indigo"
         sub={<>Set the quarter's goals and check in weekly. For the visual view, open the <Link href="/goals" className="text-forest hover:underline">Goals map</Link>.</>}
         guide={{ id: "okrs", scene: "goals", steps: [
           { title: "Write the objective", text: "One sentence anyone on the team understands. Give it one owner." },

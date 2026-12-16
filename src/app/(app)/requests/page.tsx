@@ -1,3 +1,4 @@
+import { SectionTabs } from "@/components/section-tabs";
 import { MessagesSquare } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import Link from "next/link";
@@ -32,7 +33,8 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="mx-auto max-w-[1080px] px-5 py-7 md:px-8">
-      <PageHeader title="Requests" icon={<MessagesSquare />} tone="teal"
+      <SectionTabs section="inbox" current="/requests" />
+      <PageHeader hideTitle title="Requests" icon={<MessagesSquare />} tone="teal"
         sub="Ask someone for an update or raise a ticket, instead of chasing on WhatsApp. Replies land here and in their inbox."
         guide={{ id: "requests", scene: "requests", steps: [
           { title: "Ask, don't chase", text: "“Ask for update” sends a question to one person, with a due date if it matters." },

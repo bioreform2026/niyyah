@@ -2,10 +2,14 @@
 
 import { useEffect, useState } from "react";
 
-type B = { id: string; label: string; arabic?: string; start: string; end: string; time: string };
+type B = { id: string; label: string; arabic?: string; start: string; end: string; time: string; open?: number; done?: number };
+export type Mark = { id: string; title: string; at: string; done: boolean; block: string };
 
-/** The sky of the day: Fajr to Isha (or morning to night), with the sun at "now". */
-export function DayArc({ blocks, faith, sunrise }: { blocks: B[]; faith: boolean; sunrise?: string }) {
+/**
+ * The sky of the day: Fajr to Isha (or morning to night), the sun at "now",
+ * and every task for today sitting where it belongs. Done ones fill in.
+ */
+export function DayArc({ blocks, faith, sunrise, marks = [] }: { blocks: B[]; faith: boolean; sunrise?: string; marks?: Mark[] }) {
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => { setNow(Date.now()); const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
 
@@ -30,7 +34,7 @@ export function DayArc({ blocks, faith, sunrise }: { blocks: B[]; faith: boolean
 
   return (
     <div className="relative">
-      <div className="relative h-[132px] overflow-hidden rounded-lg" style={{ background: sky }} role="img"
+      <div className="relative h-[150px] overflow-hidden rounded-xl md:h-[168px]" style={{ background: sky }} role="img"
         aria-label={`Day timeline from ${blocks[0].label} to ${blocks[4].label}`}>
         {/* past is veiled so the remaining day reads clearly */}
         {p !== null && <div className="absolute inset-y-0 left-0 bg-[#F6F7F5]/20 backdrop-saturate-50" style={{ width: `${p * 100}%` }} />}
@@ -41,6 +45,16 @@ export function DayArc({ blocks, faith, sunrise }: { blocks: B[]; faith: boolean
         {blocks.map((b) => (
           <div key={b.id} className="absolute bottom-0 top-[61%] w-px bg-white/55" style={{ left: `${pct(b.start)}%` }} />
         ))}
+        {marks.map((m, i) => {
+          // tasks in the same part of the day stack upward a little so they don't hide each other
+          const same = marks.filter((x, j) => j < i && Math.abs(pct(x.at) - pct(m.at)) < 1.6).length;
+          return (
+            <a key={m.id} href={`#block-${m.block}`} title={`${m.done ? "Done: " : ""}${m.title}`}
+              className="absolute -translate-x-1/2 translate-y-1/2" style={{ left: `${Math.min(97, Math.max(3, pct(m.at)))}%`, bottom: `${20 + same * 11}%` }}>
+              <span className={m.done ? "block h-2.5 w-2.5 rounded-full bg-white shadow-[0_0_0_2px_rgba(255,255,255,.35)]" : "block h-2.5 w-2.5 rounded-full border-2 border-white/90 bg-white/10"} />
+            </a>
+          );
+        })}
         {p !== null && (
           <>
             <div className="absolute inset-y-0 w-px bg-white/80" style={{ left: `${p * 100}%` }} />
@@ -58,12 +72,10 @@ export function DayArc({ blocks, faith, sunrise }: { blocks: B[]; faith: boolean
           // Fajr and Isha start at their tick; the rest centre on it
           const edge = i === 0 || i === 4 ? "translate-x-1.5" : "-translate-x-1/2 text-center";
           return (
-            <div key={b.id} className={`absolute leading-tight ${edge} ${i === 2 || i === 4 ? "top-[36px] sm:top-0" : "top-0"}`} style={{ left: `${left}%` }}>
-              <p className="whitespace-nowrap text-[13px] font-medium">
-                {b.label}
-              </p>
-              <p className="whitespace-nowrap text-xs text-ink-3">{b.time}</p>
-            </div>
+            <a key={b.id} href={`#block-${b.id}`} className={`absolute leading-tight hover:text-forest ${edge} ${i === 2 || i === 4 ? "top-[36px] sm:top-0" : "top-0"}`} style={{ left: `${left}%` }}>
+              <p className="whitespace-nowrap text-[13px] font-semibold">{b.label}</p>
+              <p className="whitespace-nowrap text-xs text-ink-3">{b.time}{b.open ? <span className="ml-1 hidden font-medium text-ink-2 sm:inline">· {b.open} left</span> : null}</p>
+            </a>
           );
         })}
       </div>

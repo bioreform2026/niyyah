@@ -188,3 +188,13 @@ export function ProgressRing({ value, size = 40, stroke = 4, label, showPct = tr
     </span>
   );
 }
+
+/** Niyyah's own mark for the assistant: the sun from the logo, rising over the arc. Not a sparkle. */
+export function AskMark({ size = 16, className }: { size?: number; className?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden className={className}>
+      <path d="M4 17a8 8 0 0 1 16 0" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+      <circle cx="15.5" cy="9.5" r="3" fill="#E8A33D" />
+    </svg>
+  );
+}

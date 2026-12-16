@@ -7,9 +7,9 @@ import clsx from "clsx";
 import { Command } from "cmdk";
 import {
   Sun, ListChecks, CalendarCheck, CalendarDays, MessagesSquare, Target, Users, Inbox, Settings, Plus, Search, LogOut,
-  CircleDot, MessageSquareMore, LifeBuoy, FileText, FolderKanban, Bell, ChevronDown, Menu as MenuIcon, X, Orbit, Sparkles, CircleHelp,
+  CircleDot, MessageSquareMore, LifeBuoy, FileText, FolderKanban, Bell, ChevronDown, Menu as MenuIcon, X, CircleHelp,
 } from "lucide-react";
-import { Avatar, Menu, MenuItem, Modal, Toaster, compose } from "./ui";
+import { AskMark, Avatar, Menu, MenuItem, Modal, Toaster, compose } from "./ui";
 import { Composer } from "./composer";
 import { NativeBridge } from "./native-bridge";
 import { Assistant, askNiyyah } from "./assistant";
@@ -21,33 +21,26 @@ import type { Member, KrOption, ProjectOption } from "@/lib/queries";
 
 type Me = { id: string; name: string; color: string; role: string; faithMode: boolean; today: string; timezone: string };
 type NextPrayer = { name: string; at: string }[];
-type Item = { href: string; label: string; icon: typeof Sun; key?: string; count?: "inbox" | "requests" };
+type Item = { href: string; label: string; icon: typeof Sun; key?: string; count?: "inbox" | "requests" | "both"; match?: string[] };
 
-const SECTIONS: { title?: string; items: Item[] }[] = [
-  { items: [
-    { href: "/", label: "Today", icon: Sun, key: "d" },
-    { href: "/inbox", label: "Inbox", icon: Inbox, key: "i", count: "inbox" },
-    { href: "/requests", label: "Requests", icon: MessagesSquare, key: "r", count: "requests" },
-  ] },
-  { title: "Work", items: [
-    { href: "/tasks", label: "Tasks", icon: ListChecks, key: "t" },
-    { href: "/projects", label: "Projects", icon: FolderKanban, key: "p" },
-    { href: "/calendar", label: "Calendar", icon: CalendarDays, key: "c" },
-  ] },
-  { title: "Goals", items: [
-    { href: "/goals", label: "Goals map", icon: Orbit, key: "m" },
-    { href: "/okrs", label: "OKRs", icon: Target, key: "o" },
-    { href: "/review", label: "Weekly review", icon: CalendarCheck, key: "w" },
-  ] },
-  { title: "Knowledge", items: [
-    { href: "/pages", label: "Pages", icon: FileText, key: "g" },
-  ] },
-  { title: "People", items: [
-    { href: "/team", label: "Team", icon: Users, key: "m" },
-  ] },
+/** Six places, each with its own tabs inside: fewer choices, clearer flow. */
+const MAIN: Item[] = [
+  { href: "/", label: "Today", icon: Sun, key: "d" },
+  { href: "/tasks", label: "Tasks", icon: ListChecks, key: "t", match: ["/tasks", "/projects", "/calendar"] },
+  { href: "/goals", label: "Goals", icon: Target, key: "o", match: ["/goals", "/okrs", "/review"] },
+  { href: "/inbox", label: "Inbox", icon: Inbox, key: "i", count: "both", match: ["/inbox", "/requests"] },
+  { href: "/pages", label: "Docs", icon: FileText, key: "p", match: ["/pages"] },
+  { href: "/team", label: "Team", icon: Users, key: "m", match: ["/team"] },
 ];
-const ALL = SECTIONS.flatMap((s) => s.items);
-const nav = (href: string) => ALL.find((x) => x.href === href)!;
+/** Everything the command palette can jump to. */
+const ALL: Item[] = [
+  ...MAIN,
+  { href: "/projects", label: "Projects", icon: FolderKanban },
+  { href: "/calendar", label: "Calendar", icon: CalendarDays, key: "c" },
+  { href: "/okrs", label: "OKRs", icon: Target },
+  { href: "/review", label: "Weekly review", icon: CalendarCheck, key: "w" },
+  { href: "/requests", label: "Requests", icon: MessagesSquare, key: "r" },
+];
 
 function useNextPrayer(list: NextPrayer) {
   const [now, setNow] = useState<number | null>(null);
@@ -115,25 +108,36 @@ export function AppShell({ me, team, krs, projects, counts, prayers, children }:
     return () => { window.removeEventListener("keydown", onKey); document.removeEventListener("visibilitychange", onVisible); clearInterval(poll); };
   }, [router]);
 
-  const active = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
-  const count = (k?: Item["count"]) => (k ? counts[k] : 0);
+  const active = (href: string) => {
+    if (href === "/") return path === "/";
+    const it = MAIN.find((m) => m.href === href);
+    return (it?.match ?? [href]).some((m) => path === m || path.startsWith(m + "/"));
+  };
+  const count = (k?: Item["count"]) => (k === "both" ? counts.inbox + counts.requests : k ? counts[k] : 0);
 
   const sidebar = (
-    <nav aria-label="Main" className="flex h-full flex-col overflow-y-auto px-3 py-4">
-      {SECTIONS.map((s, i) => (
-        <div key={i} className={i ? "mt-5" : ""}>
-          {s.title && <p className="mb-1.5 px-3 text-[12px] font-semibold text-ink-3">{s.title}</p>}
-          {s.items.map(({ href, label, icon: Icon, count: c }) => (
-            <Link key={href} href={href} aria-current={active(href) ? "page" : undefined}
-              className={clsx("relative flex h-9 items-center gap-3 rounded-lg px-3 transition-colors",
-                active(href) ? "bg-sage font-semibold text-forest" : "text-ink-2 hover:bg-[#F0F4F2] hover:text-ink")}>
-              <Icon size={18} strokeWidth={active(href) ? 2.2 : 1.8} />
-              <span className="flex-1">{label}</span>
-              {count(c) > 0 && <span className="min-w-5 rounded-full bg-forest px-1.5 text-center text-[11px] font-bold leading-4 text-white">{count(c)}</span>}
+    <nav aria-label="Main" className="flex h-full flex-col gap-0.5 overflow-y-auto px-3 py-4">
+      {MAIN.map(({ href, label, icon: Icon, count: c }) => (
+        <Link key={href} href={href} aria-current={active(href) ? "page" : undefined}
+          className={clsx("relative flex h-10 items-center gap-3 rounded-md px-3 text-[15px] transition-colors",
+            active(href) ? "bg-surface font-semibold text-ink shadow-[var(--shadow-raised)]" : "text-ink-2 hover:bg-[#17231E08] hover:text-ink")}>
+          <Icon size={19} strokeWidth={active(href) ? 2.2 : 1.8} className={active(href) ? "text-forest" : ""} />
+          <span className="flex-1">{label}</span>
+          {count(c) > 0 && <span className="min-w-5 rounded-full bg-urgent px-1.5 text-center text-[11px] font-bold leading-5 text-white">{count(c)}</span>}
+        </Link>
+      ))}
+      {projects.length > 0 && (
+        <div className="mt-6">
+          <Link href="/projects" className="mb-1 flex items-center justify-between px-3 text-[12px] font-semibold text-ink-3 hover:text-ink">Projects <span className="font-normal">All</span></Link>
+          {projects.slice(0, 6).map((p) => (
+            <Link key={p.id} href={`/projects/${p.id}`} aria-current={path === `/projects/${p.id}` ? "page" : undefined}
+              className={clsx("flex h-8 items-center gap-2.5 rounded-md px-3 text-[14px]", path === `/projects/${p.id}` ? "bg-surface font-medium text-ink shadow-[var(--shadow-raised)]" : "text-ink-2 hover:bg-[#17231E08] hover:text-ink")}>
+              <span className="h-2 w-2 flex-none rounded-[3px]" style={{ background: p.color ?? "#0B7A5E" }} aria-hidden />
+              <span className="truncate">{p.name}</span>
             </Link>
           ))}
         </div>
-      ))}
+      )}
       <div className="mt-auto space-y-2 pt-4">
         <button onClick={() => window.dispatchEvent(new Event("niyyah:tour"))} className="flex h-9 w-full items-center gap-3 rounded-lg px-3 text-ink-2 hover:bg-[#F0F4F2] hover:text-ink">
           <CircleHelp size={18} strokeWidth={1.8} /> Take the tour
@@ -163,7 +167,7 @@ export function AppShell({ me, team, krs, projects, counts, prayers, children }:
             <Search size={15} className="flex-none" /><span className="flex-1 truncate text-left"><span className="md:hidden">Search</span><span className="hidden md:inline">Search tasks, pages, requests</span></span><kbd className="hidden sm:inline-grid">⌘K</kbd>
           </button>
         </div>
-        <button onClick={() => askNiyyah()} className="btn h-8 flex-none gap-1.5 bg-gradient-to-br from-[#0B7A5E] to-[#4B4FB8] px-2 text-white shadow-[0_1px_2px_#4B4FB840] hover:brightness-110 md:px-2.5" aria-label="Ask Niyyah" title="Ask Niyyah (A)"><Sparkles size={15} /><span className="hidden lg:inline">Ask</span></button>
+        <button onClick={() => askNiyyah()} className="btn btn-line h-8 flex-none gap-1.5 px-2 md:px-2.5" aria-label="Ask Niyyah" title="Ask Niyyah (A)"><AskMark size={17} /><span className="hidden lg:inline">Ask</span></button>
         <div className="hidden md:block"><Menu label="Create" trigger={({ toggle, open }) => (
           <div className="flex">
             <button className="btn btn-primary rounded-r-none pr-2.5" onClick={() => compose({ kind: "task" })}><Plus size={16} /><span className="hidden sm:inline">Create</span></button>
@@ -199,7 +203,7 @@ export function AppShell({ me, team, krs, projects, counts, prayers, children }:
 
       <AppUpdate />
       <div className="flex flex-1">
-        <aside className="sticky top-12 hidden h-[calc(100dvh-48px)] w-64 flex-none border-r border-line bg-surface md:block">{sidebar}</aside>
+        <aside className="sticky top-12 hidden h-[calc(100dvh-48px)] w-60 flex-none border-r border-line bg-[#EEF2F0] md:block">{sidebar}</aside>
         <main className="min-w-0 flex-1 overflow-x-clip pb-24 md:pb-0">{children}</main>
       </div>
 
@@ -219,10 +223,10 @@ export function AppShell({ me, team, krs, projects, counts, prayers, children }:
 
       {/* Mobile bottom bar */}
       <nav className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-line bg-surface px-2 pb-[env(safe-area-inset-bottom)] md:hidden" aria-label="Quick">
-        {[nav("/"), nav("/tasks")].map(({ href, label, icon: Icon }) => (
+        {[MAIN[0], MAIN[1]].map(({ href, label, icon: Icon }) => (
           <Link key={href} href={href} className={clsx("flex flex-col items-center gap-0.5 px-3 py-2 text-[11px]", active(href) ? "text-forest" : "text-ink-3")}><Icon size={20} />{label}</Link>
         ))}
-        {[{ ...nav("/goals"), label: "Goals" }, nav("/inbox")].map(({ href, label, icon: Icon, count: c }) => (
+        {[MAIN[2], MAIN[3]].map(({ href, label, icon: Icon, count: c }) => (
           <Link key={href} href={href} className={clsx("relative flex flex-col items-center gap-0.5 px-3 py-2 text-[11px]", active(href) ? "text-forest" : "text-ink-3")}>
             <Icon size={20} />{label}
             {count(c) > 0 && <span className="absolute right-2 top-1 h-2 w-2 rounded-full bg-urgent" />}
@@ -233,7 +237,7 @@ export function AppShell({ me, team, krs, projects, counts, prayers, children }:
       <Composer me={me} team={team} krs={krs} projects={projects} />
       <Toaster />
       <NativeBridge />
-      <Assistant meName={me.name} today={me.today} faith={me.faithMode} />
+      <Assistant meName={me.name} today={me.today} faith={me.faithMode} admin={me.role === "admin"} />
       <QuickButton />
       <WelcomeTour faith={me.faithMode} name={me.name} />
       <Palette open={palette} onClose={() => setPalette(false)} />

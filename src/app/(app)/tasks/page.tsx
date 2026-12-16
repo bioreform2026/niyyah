@@ -1,3 +1,4 @@
+import { SectionTabs } from "@/components/section-tabs";
 import { ListChecks } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import Link from "next/link";
@@ -64,7 +65,8 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
 
   return (
     <div className="mx-auto max-w-[1180px] px-5 py-7 md:px-8">
-      <PageHeader title="Tasks" icon={<ListChecks />} tone="green"
+      <SectionTabs section="tasks" current="/tasks" />
+      <PageHeader hideTitle title="Tasks" icon={<ListChecks />} tone="green"
         sub="Everything the team is doing, in one list or on a board. Filter by person, project or due date."
         guide={{ id: "tasks", scene: "tasks", steps: [
           { title: "Add in one line", text: "Press C or tap +. Write “Send samples fri 5pm @azhar !high” and Niyyah fills in the rest." },

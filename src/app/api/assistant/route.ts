@@ -193,5 +193,17 @@ export async function POST(req: Request) {
       }),
     },
   });
-  return createUIMessageStreamResponse({ stream: toUIMessageStream({ stream: result.stream }) });
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({
+      stream: result.stream,
+      // the panel reads these codes and shows a plain explanation
+      onError: (e) => {
+        const msg = e instanceof Error ? e.message : String(e);
+        console.error("[assistant]", msg);
+        if (/credit card|customer_verification|insufficient|quota|billing/i.test(msg)) return "NIYYAH_AI_BILLING";
+        if (/rate limit|429/i.test(msg)) return "NIYYAH_AI_BUSY";
+        return "NIYYAH_AI_DOWN";
+      },
+    }),
+  });
 }

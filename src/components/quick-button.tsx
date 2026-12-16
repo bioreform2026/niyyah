@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import clsx from "clsx";
-import { CircleDot, MessageSquareMore, Plus, Sparkles, Sun, X } from "lucide-react";
-import { compose } from "./ui";
+import { CircleDot, MessageSquareMore, Plus, Sun, X } from "lucide-react";
+import { AskMark, compose } from "./ui";
 import { askNiyyah } from "./assistant";
 import { buzz } from "@/lib/native";
 
@@ -49,7 +49,7 @@ export function QuickButton() {
   };
 
   const actions = [
-    { label: "Ask Niyyah", icon: Sparkles, run: () => askNiyyah(), tone: "bg-gradient-to-br from-[#0B7A5E] to-[#4B4FB8] text-white" },
+    { label: "Ask Niyyah", icon: AskMark, run: () => askNiyyah(), tone: "bg-ink text-white" },
     { label: "New task", icon: CircleDot, run: () => compose({ kind: "task" }) },
     { label: "Ask for an update", icon: MessageSquareMore, run: () => compose({ kind: "request", defaults: { reqType: "update" } }) },
     { label: "Today", icon: Sun, run: () => router.push("/") },
@@ -69,7 +69,7 @@ export function QuickButton() {
               <li key={a.label} className="toast-in" style={{ animationDelay: `${(actions.length - i) * 25}ms` }}>
                 <button role="menuitem" onClick={() => { setMenu(false); a.run(); }}
                   className={clsx("flex h-11 items-center gap-2.5 whitespace-nowrap rounded-full px-4 font-medium shadow-[var(--shadow-overlay)]", a.tone ?? "bg-surface text-ink hover:bg-paper")}>
-                  <a.icon size={17} />{a.label}
+                  <a.icon size={18} />{a.label}
                 </button>
               </li>
             ))}
@@ -81,9 +81,6 @@ export function QuickButton() {
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); compose({ kind: "task" }); } }}
           className={clsx("grid h-14 w-14 touch-none select-none place-items-center rounded-full bg-forest text-white shadow-[0_6px_20px_#0B7A5E55,0_2px_6px_#0000002a] transition-transform active:scale-95", menu && "rotate-45")}>
           {menu ? <X size={24} className="-rotate-45" /> : <Plus size={26} strokeWidth={2.4} />}
-        </button>
-        <button onClick={() => setMenu((m) => !m)} className="absolute -right-1 -top-1 grid h-6 w-6 place-items-center rounded-full border-2 border-surface bg-gradient-to-br from-[#0B7A5E] to-[#4B4FB8] text-white" aria-label="More quick actions">
-          <Sparkles size={11} />
         </button>
       </div>
     </>
