@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { MoonStar, Sunset } from "lucide-react";
 import { Modal, ModalHead } from "./ui";
+import { UMAR } from "@/lib/faith";
 import { closeDay } from "@/lib/actions";
 
 export function CloseDay({ faith, closed, stats, streak }: {
@@ -36,12 +37,19 @@ export function CloseDay({ faith, closed, stats, streak }: {
       <Modal open={open} onClose={() => setOpen(false)} label={name} width={520}>
         <ModalHead title={name} onClose={() => setOpen(false)} />
         <div className="space-y-4 px-6 py-3">
+          {faith && (
+            <figure className="rounded-[14px] bg-surface-2 px-4 py-4">
+              <p className="font-arabic text-[20px] leading-9" lang="ar" dir="rtl">{UMAR.ar}</p>
+              <blockquote className="mt-1 text-[15px] leading-[22px]">{UMAR.en}</blockquote>
+              <figcaption className="mt-1.5 text-[13px] text-ink-3">{UMAR.ref}. Look back the same way: what went well was His; what fell short is yours to fix.</figcaption>
+            </figure>
+          )}
           <div className="grid grid-cols-3 gap-2 text-center">
-            <div className="rounded-md bg-sage py-2"><p className="font-display text-xl font-semibold text-forest">{stats.done}</p><p className="text-[13px] text-ink-2">done today</p></div>
-            <div className="rounded-md bg-line-2 py-2"><p className="font-display text-xl font-semibold">{stats.open}</p><p className="text-[13px] text-ink-2">carry to tomorrow</p></div>
+            <div className="rounded-[12px] bg-success-soft py-3"><p className="text-[22px] font-semibold text-success">{stats.done}</p><p className="text-[13px] text-ink-2">done today</p></div>
+            <div className="rounded-[12px] bg-surface-2 py-3"><p className="text-[22px] font-semibold">{stats.open}</p><p className="text-[13px] text-ink-2">carry to tomorrow</p></div>
             {stats.salah !== null
-              ? <div className="rounded-md bg-dawn-soft py-2"><p className="font-display text-xl font-semibold text-warn-text">{stats.salah}/5</p><p className="text-[13px] text-ink-2">salah logged</p></div>
-              : <div className="rounded-md bg-line-2 py-2"><p className="font-display text-xl font-semibold">{streak}</p><p className="text-[13px] text-ink-2">day streak</p></div>}
+              ? <div className="rounded-[12px] bg-dawn-soft py-3"><p className="text-[22px] font-semibold text-warn-text">{stats.salah}/5</p><p className="text-[13px] text-ink-2">salah logged</p></div>
+              : <div className="rounded-[12px] bg-surface-2 py-3"><p className="text-[22px] font-semibold">{streak}</p><p className="text-[13px] text-ink-2">day streak</p></div>}
           </div>
           {([
             ["wentWell", "What went well today?", "Closed the Ownly quote; factory trial ran clean"],

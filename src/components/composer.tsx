@@ -99,6 +99,7 @@ export function Composer({ me, team, krs, projects }: { me: Me; team: Member[]; 
             block: (block || null) as Prayer | null, keyResultId: f.keyResultId || null, days, monthDay: repeat === "monthly" ? d : null,
           });
           close();
+          window.dispatchEvent(new Event("niyyah:task-added"));
           toast({ text: `Routine added: ${title}`, href: "/tasks?view=routines" });
         } else if (kind === "task") {
           const r = await createTask({
@@ -108,6 +109,7 @@ export function Composer({ me, team, krs, projects }: { me: Me; team: Member[]; 
           });
           const whom = assignee !== me.id ? ` for ${team.find((u) => u.id === assignee)?.name.split(" ")[0]}` : "";
           const when = due ? ` · ${prettyDate(due, me.today)}${time ? " " + prettyTime(time) : ""}` : "";
+          window.dispatchEvent(new Event("niyyah:task-added"));
           toast({ text: `Added${whom}${when}: ${title.length > 48 ? title.slice(0, 46) + "…" : title}`, href: `/tasks/${r.number}`, action: { label: "Undo", run: () => deleteTask(r.id, { stay: true }).then(() => { toast({ text: "Removed" }); router.refresh(); }) } });
           if (keepOpen) { setF({ ...blank(), keyResultId: f.keyResultId, projectId: f.projectId }); setIgnore(new Set()); titleRef.current?.focus(); }
           else close();

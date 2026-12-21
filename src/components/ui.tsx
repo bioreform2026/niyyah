@@ -44,7 +44,7 @@ export function Modal({ open, onClose, children, width = 560, label }: { open: b
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-scrim md:items-start md:px-4 md:pt-[10vh]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={ref} role="dialog" aria-modal="true" aria-label={label}
-        className="sheet-up max-h-[92dvh] w-full overflow-y-auto rounded-t-[20px] bg-surface pb-[env(safe-area-inset-bottom)] shadow-[var(--shadow-overlay)] md:max-h-[80vh] md:rounded-[16px] md:pb-0" style={{ maxWidth: width }}>
+        className="sheet-up max-h-[92dvh] w-full overflow-y-auto rounded-t-[20px] bg-surface text-ink pb-[env(safe-area-inset-bottom)] shadow-[var(--shadow-overlay)] md:max-h-[80vh] md:rounded-[16px] md:pb-0" style={{ maxWidth: width }}>
         <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-surface-3 md:hidden" aria-hidden />
         {children}
       </div>

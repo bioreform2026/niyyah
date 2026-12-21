@@ -5,6 +5,12 @@
 
 export type Reminder = { ar?: string; en: string; ref: string };
 
+/** Umar ibn al-Khattab, to his scribe who had written "this is what Allah showed the Commander of the Faithful". */
+export const UMAR: Reminder = { ar: "هَذَا مَا رَأَى عُمَرُ، فَإِنْ يَكُنْ صَوَابًا فَمِنَ اللَّهِ، وَإِنْ يَكُنْ خَطَأً فَمِنْ عُمَرَ", en: "This is what Umar saw. If it is right, it is from Allah; and if it is wrong, it is from Umar.", ref: "Umar ibn al-Khattab, in al-Bayhaqi, as-Sunan al-Kubra 20348" };
+
+/** Said over every new piece of work. */
+export const AN_AM_162: Reminder = { ar: "قُلْ إِنَّ صَلَاتِي وَنُسُكِي وَمَحْيَايَ وَمَمَاتِي لِلَّهِ رَبِّ الْعَالَمِينَ", en: "Say: my prayer, my worship, my living and my dying are all for Allah, Lord of the worlds.", ref: "Quran, al-An'am 6:162" };
+
 export const REMINDERS: Reminder[] = [
   { ar: "إِنَّمَا الْأَعْمَالُ بِالنِّيَّاتِ", en: "Actions are only by intentions, and each person gets what they intended.", ref: "Sahih al-Bukhari 1, Sahih Muslim 1907" },
   { ar: "فَإِنَّ مَعَ الْعُسْرِ يُسْرًا", en: "So truly, with hardship comes ease.", ref: "Quran 94:5" },
@@ -21,6 +27,8 @@ export const REMINDERS: Reminder[] = [
   { ar: "وَالْعَصْرِ", en: "By time: people are in loss, except those who believe, do good, and urge each other to truth and patience.", ref: "Quran 103:1–3" },
   { en: "Make the most of five before five: youth before old age, health before illness, wealth before need, free time before busyness, and life before death.", ref: "al-Hakim, al-Mustadrak 7846" },
   { en: "None of you truly believes until he loves for his brother what he loves for himself.", ref: "Sahih al-Bukhari 13, Sahih Muslim 45" },
+  { ar: "فَإِنْ يَكُنْ صَوَابًا فَمِنَ اللَّهِ، وَإِنْ يَكُنْ خَطَأً فَمِنْ عُمَرَ", en: "This is what Umar saw. If it is right, it is from Allah; and if it is wrong, it is from Umar.", ref: "Umar ibn al-Khattab, in al-Bayhaqi, as-Sunan al-Kubra 20348" },
+  { ar: "قُلْ إِنَّ صَلَاتِي وَنُسُكِي وَمَحْيَايَ وَمَمَاتِي لِلَّهِ رَبِّ الْعَالَمِينَ", en: "Say: my prayer, my worship, my living and my dying are all for Allah, Lord of the worlds.", ref: "Quran, al-An'am 6:162" },
 ];
 
 /** The same reminder all day for everyone; a new one each day. */

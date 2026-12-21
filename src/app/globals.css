@@ -216,3 +216,10 @@ kbd { font-family: var(--font-sans); font-size: 11px; min-width: 18px; height: 1
 }
 @keyframes rise { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
 .rise { animation: rise .35s cubic-bezier(.2,.8,.2,1) both; }
+
+/* the 6:162 moment after adding a task: rises in, a thin line counts down, it leaves */
+@keyframes intention-in { from { opacity: 0; transform: translateY(-8px) scale(.98) } to { opacity: 1; transform: none } }
+@keyframes intention-bar { from { width: 100% } to { width: 0 } }
+.intention { animation: intention-in .35s cubic-bezier(.2,.8,.2,1) both; }
+.intention-bar { animation: intention-bar 4.2s linear both; }
+@media (prefers-reduced-motion: reduce) { .intention, .intention-bar { animation: none; } }

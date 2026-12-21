@@ -14,6 +14,7 @@ import { Composer } from "./composer";
 import { NativeBridge } from "./native-bridge";
 import { Assistant, askNiyyah } from "./assistant";
 import { CreateTab } from "./quick-button";
+import { IntentionMoment } from "./intention-moment";
 import { WelcomeTour } from "./welcome-tour";
 import { AppUpdate } from "./app-client";
 import { logout } from "@/lib/actions";
@@ -267,6 +268,7 @@ export function AppShell({ me, team, krs, projects, counts, prayers, timer, chil
 
       <Composer me={me} team={team} krs={krs} projects={projects} />
       <Toaster />
+      <IntentionMoment />
       <NativeBridge />
       <Assistant meName={me.name} today={me.today} faith={me.faithMode} admin={me.role === "admin"} />
       <WelcomeTour faith={me.faithMode} name={me.name} />

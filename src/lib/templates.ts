@@ -22,7 +22,7 @@ export const TEMPLATES = {
   },
   decision: {
     title: "Decision: ", label: "Decision record", hint: "What was decided, why, and the options weighed",
-    content: doc(table(["Status", "Owner", "Due date"], 1), h(2, "Background"), p(), h(2, "Options considered"), table(["Option", "Pros", "Cons"], 2), h(2, "Decision"), p(), h(2, "Consequences"), bullets("")),
+    content: doc(table(["Status", "Owner", "Due date"], 1), h(2, "Background"), p(), h(2, "Options considered"), table(["Option", "Pros", "Cons"], 2), h(2, "Decision"), p("This is what we saw. If it is right, it is from Allah; if it is wrong, it is from us."), p(), h(2, "Consequences"), bullets("")),
   },
   weekly: {
     title: "Weekly report", label: "Weekly report", hint: "Wins, numbers, problems, next week",
