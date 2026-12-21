@@ -13,7 +13,8 @@ const O = schema.objectives;
 export type OkrView = { scope: "team" } | { scope: "personal"; ownerId: string; ownerName: string; mine: boolean };
 
 export function okrView(me: User, people: { id: string; name: string }[], v?: string): OkrView {
-  if (v === "mine") return { scope: "personal", ownerId: me.id, ownerName: me.name, mine: true };
+  // your own OKRs come first; the team's are one tap away
+  if (!v || v === "mine") return { scope: "personal", ownerId: me.id, ownerName: me.name, mine: true };
   if (v && v !== "team" && me.role === "admin") {
     const u = people.find((p) => p.id === v);
     if (u) return { scope: "personal", ownerId: u.id, ownerName: u.name, mine: u.id === me.id };

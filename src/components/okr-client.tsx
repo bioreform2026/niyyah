@@ -35,15 +35,15 @@ export function NewObjective({ quarter, team, meId, parents = [], personal = fal
   useEffect(() => { if (sp.get("new") === "1") { setOpen(true); router.replace("/goals"); } }, [sp, router]);
   return (
     <>
-      <button className="btn btn-line" onClick={() => setOpen(true)}><Plus size={15} /> {personal ? "New personal goal" : "New team objective"}</button>
+      <button className="btn btn-line" onClick={() => setOpen(true)}><Plus size={15} /> {personal ? "New objective for me" : "New team objective"}</button>
       <Modal open={open} onClose={() => setOpen(false)} label="New objective">
-        <ModalHead title={personal ? `New personal goal for ${quarter.replace("-", " ")}` : `New team objective for ${quarter.replace("-", " ")}`} onClose={() => setOpen(false)} />
+        <ModalHead title={personal ? `My new objective for ${quarter.replace("-", " ")}` : `New team objective for ${quarter.replace("-", " ")}`} onClose={() => setOpen(false)} />
         <div className="space-y-3 px-6 py-3">
           <L label="Objective"><input autoFocus className="field" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="Win the first 10 UAE hospitality accounts" /></L>
           <L label="Why it matters (optional)"><textarea rows={2} className="field resize-none" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="What changes for the company or the customer when this is done" /></L>
           <L label="Niyyah, the intention behind it (optional)"><input className="field" value={f.niyyah} maxLength={300} onChange={(e) => setF({ ...f, niyyah: e.target.value })} placeholder="e.g. Honest work that keeps plastic out of the earth, for the sake of Allah" /></L>
           {personal
-            ? <p className="rounded-md bg-paper px-3 py-2 text-[14px] text-ink-2">Only {f.ownerId === meId ? "you" : team.find((u) => u.id === f.ownerId)?.name.split(" ")[0]} and admins can see this. Its progress counts on its own and never changes the team's numbers.</p>
+            ? <p className="rounded-md bg-paper px-3 py-2 text-[14px] text-ink-2">This is {f.ownerId === meId ? "your own" : `${team.find((u) => u.id === f.ownerId)?.name.split(" ")[0]}'s own`} OKR: the work you're individually responsible for this quarter. {f.ownerId === meId ? "You" : "They"} and admins see it, and its progress is counted separately from the team's.</p>
             : <>
                 <L label="Owner"><select className="field" value={f.ownerId} onChange={(e) => setF({ ...f, ownerId: e.target.value })}>{team.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></L>
                 <Supports value={f.parentId} onChange={(v) => setF({ ...f, parentId: v })} options={parents} />

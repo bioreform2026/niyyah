@@ -99,7 +99,7 @@ export async function POST(req: Request) {
         },
       }),
       goals_progress: tool({
-        description: "Progress of this quarter's goals, as percentages. Team goals and the user's own personal goals are separate and must never be combined or averaged together.",
+        description: "Progress of this quarter's goals, as percentages. Team OKRs and the user's own individual OKRs are separate and must never be combined or averaged together.",
         inputSchema: z.object({}),
         execute: async () => {
           const fmt = (tree: Awaited<ReturnType<typeof goalTree>>) => ({
@@ -111,7 +111,7 @@ export async function POST(req: Request) {
           });
           const O = schema.objectives;
           const [team, mine] = await Promise.all([goalTree(quarter, eq(O.scope, "team")), goalTree(quarter, and(eq(O.scope, "personal"), eq(O.ownerId, me.id))!)]);
-          return { teamGoals: fmt(team), myPersonalGoals: fmt(mine) };
+          return { myOkrs: fmt(mine), teamOkrs: fmt(team) };
         },
       }),
       requests: tool({

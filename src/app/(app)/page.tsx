@@ -240,13 +240,13 @@ export default async function TodayPage() {
             )}
           </Card>
 
-          <Card title="Your goals" href="/goals">
-            {myKrs.length ? [false, true].map((personal) => {
+          <Card title="My OKRs" href="/goals">
+            {myKrs.length ? [true, false].map((personal) => {
               const list = myKrs.filter((k) => Boolean(k.personal) === personal);
               if (!list.length) return null;
               return (
-                <div key={String(personal)} className={personal ? "mt-2 border-t border-line-2 pt-2" : undefined}>
-                  <p className="flex items-center gap-1.5 px-2 pb-1 text-[13px] font-medium text-ink-3">{personal ? <><Lock size={12} /> Personal, only you see these</> : "For the team"}</p>
+                <div key={String(personal)} className={!personal ? "mt-2 border-t border-line-2 pt-2" : undefined}>
+                  <p className="flex items-center gap-1.5 px-2 pb-1 text-[13px] font-medium text-ink-3">{personal ? "My OKRs" : "Team OKRs I own a part of"}</p>
                   {list.map(({ kr, obj }) => {
                     const p = krProgress(kr, tallies.get(kr.id));
                     const h = health(p, expectedFor(quarter, kr.createdAt), kr.confidence);
@@ -262,7 +262,7 @@ export default async function TodayPage() {
                   })}
                 </div>
               );
-            }) : <p className="px-2 py-1 text-ink-3">You don't own a key result this quarter. <Link href="/goals" className="text-forest underline-offset-2 hover:underline">See the team's goals</Link> or <Link href="/goals?view=mine" className="text-forest underline-offset-2 hover:underline">set a personal one</Link>.</p>}
+            }) : <p className="px-2 py-1 text-ink-3">You have no OKRs this quarter yet. <Link href="/goals?new=1" className="font-medium text-ink underline-offset-2 hover:underline">Set your own</Link>, or <Link href="/goals?view=team" className="font-medium text-ink underline-offset-2 hover:underline">see the team's</Link>.</p>}
           </Card>
 
           <CloseDay faith={me.faithMode} closed={d.closed} streak={dayStreak(d.closedDays, today)}

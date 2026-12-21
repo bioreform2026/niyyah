@@ -403,22 +403,6 @@ export async function toggleTask(id: string) {
   return { parentReady: p && p.status !== "done" && open === 0 ? { id: p.id, title: p.title } : null };
 }
 
-/** Starts a personal goal from a template: the objective and its key results, owned by you. */
-export async function createGoalFromTemplate(key: string, quarter: string) {
-  const me = await requireUser();
-  const { GOAL_TEMPLATES } = await import("./goal-templates");
-  const t = GOAL_TEMPLATES.find((x) => x.key === key);
-  if (!t) deny("That template doesn't exist");
-  z.string().regex(/^\d{4}-Q[1-4]$/).parse(quarter);
-  const [o] = await db.insert(objectives).values({ title: t!.title, quarter, ownerId: me.id, creatorId: me.id, scope: "personal", niyyah: t!.niyyah ?? null }).returning();
-  for (const k of t!.krs) {
-    await db.insert(keyResults).values({ objectiveId: o.id, title: k.title, ownerId: me.id, creatorId: me.id, metric: k.metric,
-      startValue: k.metric === "milestone" ? 0 : k.start ?? 0, targetValue: k.metric === "milestone" ? 1 : k.target ?? 1, currentValue: k.metric === "milestone" ? 0 : k.start ?? 0, unit: k.unit ?? null });
-  }
-  refresh();
-  return { id: o.id };
-}
-
 /** Calls colleagues to pray together: everyone with faith features on, at the same city, gets a ping. Once per prayer per day. */
 export async function callJamaah(input: { prayer: string; time: string; place: string }) {
   const me = await requireUser();

@@ -12,7 +12,6 @@ import { getOkrs, getQuarters, getTeam } from "@/lib/queries";
 import { okrView, viewParam, viewWhere } from "@/lib/okr-view";
 import { GoalScope } from "@/components/goal-scope";
 import { Explain } from "@/components/guide";
-import { GoalTemplates } from "@/components/goal-templates";
 import { canEditKr, canEditObjective, canEditTask } from "@/lib/perm";
 import { fmtHours } from "@/lib/time";
 import { expectedFor, fmtMetric, health, krProgress, objectiveProgress, overallProgress, quarterElapsed } from "@/lib/okr";
@@ -86,10 +85,10 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
           <div className="flex items-start gap-4">
           <p className="flex-none text-[44px] font-semibold leading-none tracking-[-0.04em] tabular-nums md:text-[56px]">{Math.round(overall * 100)}<span className="text-[0.5em] text-ink-3">%</span></p>
           <div className="min-w-0 flex-1">
-            <p className="text-ink-2">{personal ? (view.mine ? "Your personal goals are" : `${view.ownerName.split(" ")[0]}'s personal goals are`) : "The team's goals are"} {Math.round(overall * 100)}% done, {expected >= 1 ? "and the quarter is over." : `week ${week} of 13.`}</p>
+            <p className="text-ink-2">{personal ? (view.mine ? "Your OKRs are" : `${view.ownerName.split(" ")[0]}'s OKRs are`) : "The team's OKRs are"} {Math.round(overall * 100)}% done, {expected >= 1 ? "and the quarter is over." : `week ${week} of 13.`}</p>
             <div className="mt-3"><ProgressBar value={overall} expected={Math.min(1, expected)} /></div>
             {totalHours > 0 && <p className="mt-2 flex items-center gap-1.5 text-[13px] text-ink-2"><Clock size={13} /> {fmtHours(totalHours)} spent on {personal ? "these goals" : "team goals"} this quarter</p>}
-            <p className="mt-2 text-[13px] text-ink-3"><Explain term="pace">The tick</Explain> shows where {personal ? "you" : "we"} should be by today. Each objective counts equally; key results count by their weight.{personal && " Personal goals are counted on their own, never in the team's number."}</p>
+            <p className="mt-2 text-[13px] text-ink-3"><Explain term="pace">The tick</Explain> shows where {personal ? "you" : "we"} should be by today. Each objective counts equally; key results count by their weight.{personal && " Your own OKRs are counted on their own, never mixed into the team's number."}</p>
           </div>
           </div>
           <div className="flex items-center gap-6 sm:justify-end">
@@ -100,10 +99,9 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
         </section>
       )}
 
-      {personal && view.mine && !objs.length && <GoalTemplates quarter={quarter} faith={me.faithMode} />}
       {!objs.length ? (
-        <Empty scene="goals" title={personal ? `No personal goals for ${quarter.replace("-", " ")} yet` : `No team objectives for ${quarter.replace("-", " ")} yet`}>
-          {personal ? "Personal goals are yours alone: what you want to grow in or deliver this quarter. They never change the team's numbers." : "Start with the two or three outcomes that would make this quarter a win for the team."}
+        <Empty scene="goals" title={personal ? (view.mine ? `You have no OKRs of your own for ${quarter.replace("-", " ")} yet` : `${view.ownerName.split(" ")[0]} has no OKRs of their own for ${quarter.replace("-", " ")} yet`) : `No team OKRs for ${quarter.replace("-", " ")} yet`}>
+          {personal ? <>Your own OKRs are the results you're individually responsible for this quarter, like “10 new hotel accounts” for sales or “Line 2 running at 5 t/day” for the factory. Add one with <b className="font-semibold text-ink">New objective for me</b>. Shared goals live under Team OKRs.</> : "Team OKRs are the shared goals several people work on together. Start with the two or three outcomes that would make this quarter a win."}
         </Empty>
       ) : (
         <div className="space-y-14">
@@ -174,7 +172,6 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
           })}
         </div>
       )}
-      {personal && view.mine && objs.length > 0 && <div className="mt-16"><GoalTemplates quarter={quarter} faith={me.faithMode} /></div>}
       <Archived items={archived} meId={me.id} />
     </div>
   );

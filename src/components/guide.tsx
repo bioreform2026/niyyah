@@ -11,7 +11,10 @@ export type GuideStep = { title: string; text: string };
  */
 export function GuideToggle({ id, steps }: { id: string; steps?: GuideStep[] }) {
   const [open, setOpen] = useState(false);
+  const [side, setSide] = useState<"left" | "right">("right");
   const box = useRef<HTMLDivElement>(null);
+  // open toward whichever side has room
+  useEffect(() => { if (open && box.current) setSide(box.current.getBoundingClientRect().left < window.innerWidth / 2 ? "left" : "right"); }, [open]);
   useEffect(() => {
     try {
       if (localStorage.getItem("niyyah.toured") && !localStorage.getItem(`niyyah.intro.${id}`)) { setOpen(true); localStorage.setItem(`niyyah.intro.${id}`, "1"); }
@@ -32,7 +35,7 @@ export function GuideToggle({ id, steps }: { id: string; steps?: GuideStep[] }) 
       </button>
       {open && (
         <div id={`guide-${id}`} role="dialog" aria-label="How this works"
-          className="toast-in absolute right-0 top-12 z-30 w-[min(380px,calc(100vw-32px))] rounded-[16px] bg-surface p-5 shadow-[var(--shadow-overlay)]">
+          className={`toast-in absolute ${side === "left" ? "left-0" : "right-0"} top-12 z-30 w-[min(380px,calc(100vw-32px))] rounded-[16px] bg-surface p-5 shadow-[var(--shadow-overlay)]`}>
           <p className="mb-3 text-[17px] font-semibold tracking-[-0.015em]">How this works</p>
           <ol className="space-y-3">
             {steps.map((s, i) => (
@@ -60,7 +63,7 @@ export const TERMS = {
   confidence: ["How sure", "From 1 (won't happen) to 10 (certain). Below 5 flags the key result as at risk, so the team can help early."],
   weight: ["How much it counts", "Normal for most. Double means this key result moves the objective twice as much as the others."],
   pace: ["Pace", "The tick on each bar is where we should be today if progress were steady through the quarter."],
-  personal: ["Personal goals", "Yours alone: only you and admins see them, and they never change the team's numbers."],
+  personal: ["My OKRs", "The results you're individually responsible for this quarter. You and admins see them, and they're counted separately from the team's shared OKRs."],
   routine: ["Routine", "A task that comes back on a schedule, like every Monday or every day after Fajr."],
   block: ["Part of the day", "When in the day you'll do it: after Fajr, Dhuhr, Asr, Maghrib or Isha. Today groups your tasks this way."],
   niyyah: ["Niyyah", "Your intention: the why behind the work. Write it once; Niyyah shows it again when you focus and when you finish."],
