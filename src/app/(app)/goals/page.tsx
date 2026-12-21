@@ -6,17 +6,22 @@ import clsx from "clsx";
 import { requireUser } from "@/lib/auth";
 import { getQuarters, getTeam } from "@/lib/queries";
 import { goalTree } from "@/lib/goals";
+import { okrView, viewParam, viewWhere } from "@/lib/okr-view";
+import { GoalScope } from "@/components/goal-scope";
 import { quarterElapsed } from "@/lib/okr";
 import { GoalsMap } from "@/components/goals-map";
 
 export const metadata = { title: "Goals map" };
 
-export default async function GoalsPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+export default async function GoalsPage({ searchParams }: { searchParams: Promise<{ q?: string; view?: string }> }) {
   const sp = await searchParams;
   const me = await requireUser();
   const { current, all } = await getQuarters(me);
   const quarter = sp.q && /^\d{4}-Q[1-4]$/.test(sp.q) ? sp.q : current;
-  const [tree, team] = await Promise.all([goalTree(quarter), getTeam()]);
+  const team = await getTeam();
+  const view = okrView(me, team, sp.view);
+  const tree = await goalTree(quarter, viewWhere(view));
+  const v = viewParam(view);
   return (
     <div className="mx-auto max-w-[960px] px-5 py-7 md:px-8">
       <SectionTabs section="goals" current="/goals" />
@@ -29,10 +34,11 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
         ] }}
         actions={<div className="flex flex-wrap gap-1">
           {all.map((q) => (
-            <Link key={q} href={`/goals?q=${q}`} className={clsx("rounded-full px-3 py-1 text-[13px] font-medium", q === quarter ? "bg-sage text-forest" : "bg-surface text-ink-2 shadow-[var(--shadow-raised)] hover:text-ink")}>{q.replace("-", " ")}</Link>
+            <Link key={q} href={`/goals?q=${q}&view=${v}`} className={clsx("rounded-full px-3 py-1 text-[13px] font-medium", q === quarter ? "bg-sage text-forest" : "bg-surface text-ink-2 shadow-[var(--shadow-raised)] hover:text-ink")}>{q.replace("-", " ")}</Link>
           ))}
         </div>} />
-      <GoalsMap key={quarter} initial={tree} team={team.map((u) => ({ id: u.id, name: u.name, color: u.color }))} meId={me.id} expected={quarterElapsed(quarter)} quarter={quarter} />
+      <div className="mb-5"><GoalScope base="/goals" quarter={quarter} view={v} people={me.role === "admin" ? team.filter((u) => u.id !== me.id).map((u) => ({ id: u.id, name: u.name })) : undefined} /></div>
+      <GoalsMap key={`${quarter}-${v}`} initial={tree} scopeLabel={view.scope === "team" ? "Team" : view.mine ? "Your personal goals" : `${view.ownerName.split(" ")[0]}'s personal goals`} personal={view.scope === "personal"} team={team.map((u) => ({ id: u.id, name: u.name, color: u.color }))} meId={me.id} expected={quarterElapsed(quarter)} quarter={quarter} />
     </div>
   );
 }

@@ -23,38 +23,42 @@ function Supports({ value, onChange, options }: { value: string; onChange: (v: s
   return <L label="Supports (optional)"><select className="field" value={value} onChange={(e) => onChange(e.target.value)}><option value="">Nothing, this is a top-level objective</option>{options.map((o) => <option key={o.id} value={o.id}>{o.title}</option>)}</select></L>;
 }
 
-export function NewObjective({ quarter, team, meId, parents = [] }: { quarter: string; team: Member[]; meId: string; parents?: ObjOpt[] }) {
+export function NewObjective({ quarter, team, meId, parents = [], personal = false, ownerId, admin = false }: { quarter: string; team: Member[]; meId: string; parents?: ObjOpt[]; personal?: boolean; ownerId?: string; admin?: boolean }) {
   const sp = useSearchParams();
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [f, setF] = useState({ title: "", description: "", ownerId: meId, parentId: "" });
+  const [f, setF] = useState({ title: "", description: "", ownerId: ownerId ?? meId, parentId: "" });
   const [err, setErr] = useState("");
   const [pending, start] = useTransition();
   useEffect(() => { if (sp.get("new") === "1") { setOpen(true); router.replace("/okrs"); } }, [sp, router]);
   return (
     <>
-      <button className="btn btn-primary" onClick={() => setOpen(true)}><Plus size={15} /> New objective</button>
+      <button className="btn btn-primary" onClick={() => setOpen(true)}><Plus size={15} /> {personal ? "New personal goal" : "New team objective"}</button>
       <Modal open={open} onClose={() => setOpen(false)} label="New objective">
-        <ModalHead title={`New objective for ${quarter.replace("-", " ")}`} onClose={() => setOpen(false)} />
+        <ModalHead title={personal ? `New personal goal for ${quarter.replace("-", " ")}` : `New team objective for ${quarter.replace("-", " ")}`} onClose={() => setOpen(false)} />
         <div className="space-y-3 px-6 py-3">
           <L label="Objective"><input autoFocus className="field" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="Win the first 10 UAE hospitality accounts" /></L>
           <L label="Why it matters (optional)"><textarea rows={2} className="field resize-none" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></L>
-          <L label="Owner"><select className="field" value={f.ownerId} onChange={(e) => setF({ ...f, ownerId: e.target.value })}>{team.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></L>
-          <Supports value={f.parentId} onChange={(v) => setF({ ...f, parentId: v })} options={parents} />
+          {personal
+            ? <p className="rounded-md bg-paper px-3 py-2 text-[14px] text-ink-2">Only {f.ownerId === meId ? "you" : team.find((u) => u.id === f.ownerId)?.name.split(" ")[0]} and admins can see this. Its progress counts on its own and never changes the team's numbers.</p>
+            : <>
+                <L label="Owner"><select className="field" value={f.ownerId} onChange={(e) => setF({ ...f, ownerId: e.target.value })}>{team.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></L>
+                <Supports value={f.parentId} onChange={(v) => setF({ ...f, parentId: v })} options={parents} />
+              </>}
           {err && <p className="text-sm text-urgent">{err}</p>}
         </div>
         <Footer onCancel={() => setOpen(false)} pending={pending} label="Create objective" onSave={() => {
           if (!f.title.trim()) return setErr("Write the objective first.");
-          start(async () => { await createObjective({ ...f, parentId: f.parentId || null, quarter }); setOpen(false); setF({ title: "", description: "", ownerId: meId, parentId: "" }); });
+          start(async () => { await createObjective({ ...f, parentId: f.parentId || null, quarter, scope: personal ? "personal" : "team" }); setOpen(false); setF({ title: "", description: "", ownerId: ownerId ?? meId, parentId: "" }); });
         }} />
       </Modal>
     </>
   );
 }
 
-export function AddKeyResult({ objectiveId, team, meId }: { objectiveId: string; team: Member[]; meId: string }) {
+export function AddKeyResult({ objectiveId, team, meId, fixedOwner }: { objectiveId: string; team: Member[]; meId: string; fixedOwner?: string }) {
   const [open, setOpen] = useState(false);
-  const blank = { title: "", ownerId: meId, metric: "number" as "number" | "percent" | "currency" | "tasks", startValue: "0", targetValue: "", unit: "" };
+  const blank = { title: "", ownerId: fixedOwner ?? meId, metric: "number" as "number" | "percent" | "currency" | "tasks", startValue: "0", targetValue: "", unit: "" };
   const [f, setF] = useState(blank);
   const [err, setErr] = useState("");
   const [pending, start] = useTransition();
@@ -66,7 +70,7 @@ export function AddKeyResult({ objectiveId, team, meId }: { objectiveId: string;
         <div className="space-y-3 px-6 py-3">
           <L label="Key result"><input autoFocus className="field" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="Signed purchase orders from UAE hotels" /></L>
           <div className="grid grid-cols-2 gap-3">
-            <L label="Owner"><select className="field" value={f.ownerId} onChange={(e) => setF({ ...f, ownerId: e.target.value })}>{team.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></L>
+            {fixedOwner ? <div /> : <L label="Owner"><select className="field" value={f.ownerId} onChange={(e) => setF({ ...f, ownerId: e.target.value })}>{team.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></L>}
             <L label="Measured by">
               <select className="field" value={f.metric} onChange={(e) => setF({ ...f, metric: e.target.value as typeof f.metric })}>
                 <option value="number">A number</option><option value="percent">A percentage</option><option value="currency">An amount of money</option><option value="tasks">Linked tasks done</option>

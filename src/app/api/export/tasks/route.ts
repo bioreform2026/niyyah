@@ -20,10 +20,10 @@ export async function GET() {
   const name = new Map(team.map((u) => [u.id, u.name]));
   const kr = new Map(krs.map((k) => [k.id, k.title]));
   const pr = new Map(projects.map((p) => [p.id, p.name]));
-  const head = ["Key", "Title", "Status", "Priority", "Assignee", "Created by", "Project", "Key result", "Due", "Completed", "Created"];
+  const head = ["Key", "Title", "Status", "Priority", "Assignee", "Created by", "Project", "Key result", "Hours spent", "Due", "Completed", "Created"];
   const lines = rows.map((t) => [
     `BR-${t.number}`, t.title, t.status, t.priority, t.assigneeId ? name.get(t.assigneeId) : "", name.get(t.creatorId), t.projectId ? pr.get(t.projectId) : "",
-    t.keyResultId ? kr.get(t.keyResultId) : "", t.dueDate ?? "", t.completedAt?.toISOString() ?? "", t.createdAt.toISOString(),
+    t.keyResultId ? kr.get(t.keyResultId) ?? "(personal goal)" : "", t.hours ? String(t.hours) : "", t.dueDate ?? "", t.completedAt?.toISOString() ?? "", t.createdAt.toISOString(),
   ].map(cell).join(","));
   const csv = "﻿" + [head.join(","), ...lines].join("\r\n");
   return new Response(csv, { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="niyyah-tasks-${new Date().toISOString().slice(0, 10)}.csv"`, "cache-control": "no-store" } });

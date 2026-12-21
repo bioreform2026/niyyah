@@ -123,3 +123,10 @@ export function dueLabel(date: string | null | undefined, time: string | null | 
   if (date === today && t) return t;
   return t ? `${prettyDate(date, today)}, ${t}` : prettyDate(date, today);
 }
+
+/** "3h 15m", "45m", "0h" */
+export const fmtHours = (h: number) => {
+  const m = Math.round(h * 60);
+  if (!m) return "0h";
+  return m < 60 ? `${m}m` : m % 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m / 60}h`;
+};

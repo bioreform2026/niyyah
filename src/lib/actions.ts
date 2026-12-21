@@ -50,10 +50,19 @@ async function taskFor(me: Me, taskId: string) {
   return deny("Only the creator, the assignee, the project lead or an admin can change this task");
 }
 
+/** A task may point at a team key result, or at one of your own personal ones. */
+async function assertKrLinkable(me: Me, krId: string | null | undefined) {
+  if (!krId) return;
+  const [row] = await db.select({ scope: objectives.scope, ownerId: objectives.ownerId }).from(keyResults).innerJoin(objectives, eq(keyResults.objectiveId, objectives.id)).where(eq(keyResults.id, krId));
+  if (!row) deny("That key result no longer exists");
+  if (row!.scope === "personal" && row!.ownerId !== me.id && me.role !== "admin") deny("You can only link to your own personal goals");
+}
+
 /** Key results: their owner, the objective's owner or an admin. */
 async function krFor(me: Me, krId: string) {
-  const [row] = await db.select({ kr: keyResults, ownerId: objectives.ownerId }).from(keyResults).innerJoin(objectives, eq(keyResults.objectiveId, objectives.id)).where(eq(keyResults.id, krId));
+  const [row] = await db.select({ kr: keyResults, ownerId: objectives.ownerId, scope: objectives.scope }).from(keyResults).innerJoin(objectives, eq(keyResults.objectiveId, objectives.id)).where(eq(keyResults.id, krId));
   if (!row) deny("That key result no longer exists");
+  if (row!.scope === "personal" && me.role !== "admin" && row!.ownerId !== me.id) deny("That's someone's personal goal");
   if (me.role !== "admin" && row!.kr.ownerId !== me.id && row!.ownerId !== me.id) deny("Only the key result's owner, the objective's owner or an admin can change this");
   return row!.kr;
 }
@@ -312,6 +321,7 @@ async function reminderFor(assigneeId: string, dueDate?: string | null, dueTime?
 export async function createTask(input: z.input<typeof taskInput>) {
   const me = await requireUser();
   const { remindBefore, ...data } = taskInput.parse(input);
+  await assertKrLinkable(me, data.keyResultId);
   if (data.dueTime && !data.dueDate) data.dueDate = todayIn(me.timezone);
   let position = 0;
   if (data.parentId) {
@@ -337,6 +347,7 @@ export async function updateTask(id: string, patch: Partial<z.input<typeof taskI
   // no defaults here: a field that wasn't sent must stay as it is
   const data = taskPatch.parse(patch);
   const before = await taskFor(me, id);
+  if ("keyResultId" in data) await assertKrLinkable(me, data.keyResultId);
   const values: Partial<typeof tasks.$inferInsert> = { ...data, updatedAt: new Date() };
   if (data.status) values.completedAt = data.status === "done" ? new Date() : null;
   if ("dueDate" in data || "dueTime" in data || "assigneeId" in data) {
@@ -390,6 +401,20 @@ export async function toggleTask(id: string) {
   const [p] = await db.select({ id: tasks.id, title: tasks.title, status: tasks.status }).from(tasks).where(eq(tasks.id, t.parentId));
   const [{ open }] = await db.select({ open: count() }).from(tasks).where(and(eq(tasks.parentId, t.parentId), sql`${tasks.status} <> 'done'`));
   return { parentReady: p && p.status !== "done" && open === 0 ? { id: p.id, title: p.title } : null };
+}
+
+/** Adds time spent on a task (or sets the total). Anyone who can change the task can log time. */
+export async function logHours(id: string, input: { add?: number; total?: number }) {
+  const me = await requireUser();
+  const t = await taskFor(me, id);
+  const add = input.add !== undefined ? z.number().min(-24).max(24).parse(input.add) : undefined;
+  const total = input.total !== undefined ? z.number().min(0).max(10000).parse(input.total) : undefined;
+  const next = Math.max(0, Math.round(((total ?? t.hours + (add ?? 0))) * 4) / 4); // quarter-hour steps
+  if (next === t.hours) return { hours: next };
+  await db.update(tasks).set({ hours: next, updatedAt: new Date() }).where(eq(tasks.id, id));
+  await db.insert(schema.taskEvents).values({ taskId: id, actorId: me.id, field: "hours", fromValue: String(t.hours), toValue: String(next) });
+  refresh();
+  return { hours: next };
 }
 
 export async function reorderSubtasks(parentId: string, ids: string[]) {
@@ -670,10 +695,12 @@ export async function closeDay(input: { wentWell?: string; improve?: string; gra
 
 /* ---------------- OKRs ---------------- */
 
-export async function createObjective(input: { title: string; description?: string; quarter: string; ownerId?: string; parentId?: string | null }) {
+export async function createObjective(input: { title: string; description?: string; quarter: string; ownerId?: string; parentId?: string | null; scope?: "team" | "personal" }) {
   const me = await requireUser();
-  const d = z.object({ title: z.string().trim().min(1).max(300), description: z.string().max(5000).optional(), quarter: z.string().regex(/^\d{4}-Q[1-4]$/), ownerId: z.string().uuid().optional(), parentId: z.string().uuid().nullable().optional() }).parse(input);
-  const [o] = await db.insert(objectives).values({ title: d.title, description: d.description?.trim() || null, quarter: d.quarter, ownerId: d.ownerId ?? me.id, parentId: d.parentId ?? null }).returning();
+  const d = z.object({ title: z.string().trim().min(1).max(300), description: z.string().max(5000).optional(), quarter: z.string().regex(/^\d{4}-Q[1-4]$/), ownerId: z.string().uuid().optional(), parentId: z.string().uuid().nullable().optional(), scope: z.enum(["team", "personal"]).default("team") }).parse(input);
+  // a personal goal belongs to whoever makes it; only an admin can set one up for someone else
+  const ownerId = d.scope === "personal" && me.role !== "admin" ? me.id : d.ownerId ?? me.id;
+  const [o] = await db.insert(objectives).values({ title: d.title, description: d.description?.trim() || null, quarter: d.quarter, ownerId, parentId: d.scope === "personal" ? null : d.parentId ?? null, scope: d.scope }).returning();
   refresh();
   return { id: o.id };
 }
@@ -685,6 +712,7 @@ export async function updateObjective(id: string, patch: { title?: string; descr
   if (me.role !== "admin" && o.ownerId !== me.id) deny("Only the objective's owner or an admin can change it");
   const d = z.object({ title: z.string().trim().min(1).max(300).optional(), description: z.string().max(5000).nullable().optional(), ownerId: z.string().uuid().optional(), archived: z.boolean().optional(), parentId: z.string().uuid().nullable().optional() }).parse(patch);
   if (d.parentId === id) deny("An objective can't support itself");
+  if (o.scope === "personal" && d.parentId) deny("Personal goals stand on their own");
   await db.update(objectives).set(d).where(eq(objectives.id, id));
   refresh();
 }
@@ -711,10 +739,11 @@ const krInput = z.object({
 export async function createKeyResult(input: z.input<typeof krInput>) {
   const me = await requireUser();
   const d = krInput.parse(input);
-  const [o] = await db.select({ ownerId: objectives.ownerId }).from(objectives).where(eq(objectives.id, d.objectiveId));
+  const [o] = await db.select({ ownerId: objectives.ownerId, scope: objectives.scope }).from(objectives).where(eq(objectives.id, d.objectiveId));
   if (!o) deny("That objective no longer exists");
   if (me.role !== "admin" && o!.ownerId !== me.id) deny("Only the objective's owner or an admin can add key results");
-  await db.insert(keyResults).values({ ...d, ownerId: d.ownerId ?? me.id, currentValue: d.startValue });
+  // personal goals: every key result is the owner's own
+  await db.insert(keyResults).values({ ...d, ownerId: o!.scope === "personal" ? o!.ownerId : d.ownerId ?? me.id, currentValue: d.startValue });
   refresh();
 }
 

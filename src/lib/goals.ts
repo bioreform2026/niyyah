@@ -1,12 +1,12 @@
 import "server-only";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, type SQL } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { GObj } from "./goal-math";
 
 /** Objective → key results → linked tasks → sub-tasks, for one quarter. */
-export async function goalTree(quarter: string): Promise<GObj[]> {
+export async function goalTree(quarter: string, scope: SQL): Promise<GObj[]> {
   const { objectives, keyResults, tasks } = schema;
-  const objs = await db.select().from(objectives).where(and(eq(objectives.quarter, quarter), eq(objectives.archived, false))).orderBy(asc(objectives.createdAt));
+  const objs = await db.select().from(objectives).where(and(eq(objectives.quarter, quarter), eq(objectives.archived, false), scope)).orderBy(asc(objectives.createdAt));
   if (!objs.length) return [];
   const krs = await db.select().from(keyResults).where(inArray(keyResults.objectiveId, objs.map((o) => o.id))).orderBy(asc(keyResults.createdAt));
   const linked = krs.length ? await db.select().from(tasks).where(inArray(tasks.keyResultId, krs.map((k) => k.id))).orderBy(asc(tasks.createdAt)) : [];

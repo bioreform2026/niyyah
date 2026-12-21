@@ -64,6 +64,13 @@
       "when": 1797262215303,
       "tag": "0008_subtasks",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797838554401,
+      "tag": "0009_hours_personal_okrs",
+      "breakpoints": true
     }
   ]
 }

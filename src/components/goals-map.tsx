@@ -18,16 +18,13 @@ const fmt = (k: { metric: string; unit: string | null }, v: number) => {
   return k.metric === "percent" ? `${n}%` : k.metric === "currency" ? `${k.unit || "₹"}${n}` : k.unit ? `${n} ${k.unit}` : n;
 };
 
-export function GoalsMap({ initial, team, meId, expected, quarter }: { initial: GObj[]; team: Person[]; meId: string; expected: number; quarter: string }) {
+export function GoalsMap({ initial, team, meId, expected, quarter, scopeLabel, personal }: { initial: GObj[]; team: Person[]; meId: string; expected: number; quarter: string; scopeLabel: string; personal: boolean }) {
   const [objs, setObjs] = useState(initial);
   const [open, setOpen] = useState<Set<string>>(() => new Set(initial.slice(0, 2).map((o) => o.id)));
-  const [mine, setMine] = useState(false);
   const [, start] = useTransition();
   const byId = useMemo(() => new Map(team.map((u) => [u.id, u])), [team]);
 
-  const shown = mine
-    ? objs.filter((o) => o.ownerId === meId || o.krs.some((k) => k.ownerId === meId || k.tasks.some((t) => t.assigneeId === meId || t.subs.some((s) => s.assigneeId === meId))))
-    : objs;
+  const shown = objs;
   const roots = shown.filter((o) => !o.parentId || !shown.some((x) => x.id === o.parentId));
   const ordered = roots.flatMap((r) => [{ o: r, depth: 0 }, ...shown.filter((c) => c.parentId === r.id).map((c) => ({ o: c, depth: 1 }))]);
   const overall = overallP(shown);
@@ -62,9 +59,9 @@ export function GoalsMap({ initial, team, meId, expected, quarter }: { initial: 
   return (
     <div>
       <section className="mb-6 flex flex-wrap items-center gap-6 rounded-lg border border-line bg-surface p-5">
-        <ProgressRing value={overall} size={96} stroke={8} label={`${pct(overall)} of ${quarter} goals done`} />
+        <ProgressRing value={overall} size={96} stroke={8} label={`${scopeLabel}: ${pct(overall)} done`} />
         <div className="min-w-0 flex-1">
-          <p className="text-[13px] font-semibold text-ink-3">{quarter.replace("-", " ")}{mine ? ", your part" : ", whole team"}</p>
+          <p className="text-[13px] font-semibold text-ink-3">{scopeLabel}, {quarter.replace("-", " ")}{personal ? ". Counted on their own, never added to the team's." : ""}</p>
           <p className="text-[28px] font-semibold leading-8 text-ink">{pct(overall)} there</p>
           <p className="mt-1 text-ink-2">
             {Math.round(expected * 100)}% of the quarter has gone. {overall >= expected ? "Ahead of pace." : overall >= expected - 0.1 ? "Roughly on pace." : `${Math.round((expected - overall) * 100)} points behind pace.`}
@@ -76,12 +73,7 @@ export function GoalsMap({ initial, team, meId, expected, quarter }: { initial: 
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <div className="flex rounded-md bg-line-2 p-0.5" role="radiogroup" aria-label="Whose goals">
-            {[[false, "Everyone"], [true, "Mine"]].map(([v, l]) => (
-              <button key={String(v)} role="radio" aria-checked={mine === v} onClick={() => setMine(v as boolean)}
-                className={clsx("rounded-sm px-3 py-1 text-[13px] font-medium", mine === v ? "bg-surface text-ink shadow-[var(--shadow-raised)]" : "text-ink-2")}>{l as string}</button>
-            ))}
-          </div>
+
           <button className="btn btn-line" onClick={() => (open.size > shown.length ? setOpen(new Set()) : everything())}>
             {open.size > shown.length ? <><ChevronsDownUp size={15} /> Collapse</> : <><ChevronsUpDown size={15} /> Expand all</>}
           </button>
@@ -91,8 +83,8 @@ export function GoalsMap({ initial, team, meId, expected, quarter }: { initial: 
       {!ordered.length && (
         <div className="rounded-lg bg-paper px-6 py-12 text-center">
           <Target className="mx-auto mb-2 text-ink-3" />
-          <p className="font-semibold">{mine ? "Nothing here is yours yet" : "No objectives this quarter"}</p>
-          <p className="mt-1 text-ink-3">{mine ? "Own a key result or take a linked task and it shows up here." : <>Set one in <Link href="/okrs" className="text-forest hover:underline">OKRs</Link>, link tasks to its key results, and watch it fill.</>}</p>
+          <p className="font-semibold">{personal ? "No personal goals this quarter" : "No team objectives this quarter"}</p>
+          <p className="mt-1 text-ink-3">{personal ? <>Personal goals are yours alone and never count toward the team. Add one in <Link href="/okrs?view=mine" className="text-forest hover:underline">OKRs</Link>.</> : <>Set one in <Link href="/okrs" className="text-forest hover:underline">OKRs</Link>, link tasks to its key results, and watch it fill.</>}</p>
         </div>
       )}
 

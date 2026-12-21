@@ -1,6 +1,8 @@
 import "server-only";
+import { currentUser } from "./auth";
 import { cache } from "react";
 import { and, asc, desc, eq, gte, inArray, isNull, or, sql, count } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { User } from "@/db/schema";
 import { addDays, quarterOf, todayIn, PRAYERS } from "./time";
@@ -20,10 +22,13 @@ export async function getTeam(includeInactive = false): Promise<Member[]> {
   return includeInactive ? rows : rows.filter((u) => u.active);
 }
 
+/** Key results a task can be linked to: the team's, plus this person's own personal ones. */
 export const getKrOptions = cache(async () => {
-  const rows = await db.select({ id: keyResults.id, title: keyResults.title, objective: objectives.title, quarter: objectives.quarter })
+  const me = await currentUser();
+  const mine = me ? or(eq(objectives.scope, "team"), eq(objectives.ownerId, me.id)) : eq(objectives.scope, "team");
+  const rows = await db.select({ id: keyResults.id, title: keyResults.title, objective: objectives.title, quarter: objectives.quarter, personal: sql<boolean>`${objectives.scope} = 'personal'` })
     .from(keyResults).innerJoin(objectives, eq(keyResults.objectiveId, objectives.id))
-    .where(eq(objectives.archived, false)).orderBy(desc(objectives.quarter), asc(keyResults.createdAt));
+    .where(and(eq(objectives.archived, false), mine)).orderBy(desc(objectives.quarter), asc(keyResults.createdAt));
   return rows;
 });
 export type KrOption = Awaited<ReturnType<typeof getKrOptions>>[number];
@@ -81,13 +86,14 @@ export function dayStreak(dates: string[], today: string) {
 export async function taskTallies(krIds: string[]): Promise<Map<string, TaskTally>> {
   const m = new Map<string, TaskTally>();
   if (!krIds.length) return m;
-  const rows = await db.select({ id: tasks.id, kr: tasks.keyResultId, status: tasks.status }).from(tasks).where(inArray(tasks.keyResultId, krIds));
+  const rows = await db.select({ id: tasks.id, kr: tasks.keyResultId, status: tasks.status, hours: tasks.hours }).from(tasks).where(inArray(tasks.keyResultId, krIds));
   const subs = await subtaskCounts(rows.map((r) => r.id));
   for (const r of rows) {
     if (!r.kr) continue;
-    const t = m.get(r.kr) ?? { total: 0, done: 0, weighted: 0 };
+    const t = m.get(r.kr) ?? { total: 0, done: 0, weighted: 0, hours: 0 };
     t.total += 1;
     const s = subs.get(r.id);
+    t.hours! += r.hours + (s?.hours ?? 0);
     if (r.status === "done") { t.done += 1; t.weighted! += 1; }
     else if (s && s.total) t.weighted! += s.done / s.total; // a task half-way through its sub-tasks counts half
     m.set(r.kr, t);
@@ -96,18 +102,19 @@ export async function taskTallies(krIds: string[]): Promise<Map<string, TaskTall
 }
 
 export async function subtaskCounts(taskIds: string[]) {
-  const m = new Map<string, { done: number; total: number }>();
+  const m = new Map<string, { done: number; total: number; hours: number }>();
   if (!taskIds.length) return m;
   const rows = await db.select({
     id: tasks.parentId, total: count(),
     done: sql<number>`count(*) filter (where ${tasks.status} = 'done')`.mapWith(Number),
+    hours: sql<number>`coalesce(sum(${tasks.hours}), 0)`.mapWith(Number),
   }).from(tasks).where(inArray(tasks.parentId, taskIds)).groupBy(tasks.parentId);
-  for (const r of rows) if (r.id) m.set(r.id, { done: r.done, total: r.total });
+  for (const r of rows) if (r.id) m.set(r.id, { done: r.done, total: r.total, hours: r.hours });
   return m;
 }
 
-export async function getOkrs(quarter: string) {
-  const live = and(eq(objectives.quarter, quarter), eq(objectives.archived, false));
+export async function getOkrs(quarter: string, scope: SQL) {
+  const live = and(eq(objectives.quarter, quarter), eq(objectives.archived, false), scope);
   const [objs, krRows] = await Promise.all([
     db.select().from(objectives).where(live).orderBy(asc(objectives.createdAt)),
     db.select({ kr: keyResults }).from(keyResults).innerJoin(objectives, eq(keyResults.objectiveId, objectives.id)).where(live).orderBy(asc(keyResults.createdAt)),

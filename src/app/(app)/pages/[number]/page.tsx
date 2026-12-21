@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { FileText, FolderKanban, Plus, Target } from "lucide-react";
 import { db, schema } from "@/db";
+import { visibleTo } from "@/lib/okr-view";
 import { requireUser } from "@/lib/auth";
 import { getComments, getTeam } from "@/lib/queries";
 import { Avatar } from "@/components/ui";
@@ -25,7 +26,7 @@ export default async function PagePage({ params, searchParams }: { params: Promi
     db.select().from(schema.attachments).where(and(eq(schema.attachments.parentType, "page"), eq(schema.attachments.parentId, pg.id), isNull(schema.attachments.deletedAt))).orderBy(asc(schema.attachments.createdAt)),
     getComments("page", pg.id),
     db.select({ id: schema.projects.id, name: schema.projects.name }).from(schema.projects).where(eq(schema.projects.archived, false)),
-    db.select({ id: schema.objectives.id, title: schema.objectives.title, quarter: schema.objectives.quarter }).from(schema.objectives).where(eq(schema.objectives.archived, false)).orderBy(desc(schema.objectives.quarter)),
+    db.select({ id: schema.objectives.id, title: schema.objectives.title, quarter: schema.objectives.quarter }).from(schema.objectives).where(and(eq(schema.objectives.archived, false), visibleTo(me))).orderBy(desc(schema.objectives.quarter)),
   ]);
   const byId = new Map(team.map((u) => [u.id, u]));
   const byPage = new Map(all.map((p) => [p.id, p]));

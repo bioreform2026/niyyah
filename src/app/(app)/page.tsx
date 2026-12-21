@@ -2,7 +2,7 @@ import { Fragment } from "react";
 import Link from "next/link";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import clsx from "clsx";
-import { Plus, MessageSquareMore, LifeBuoy, CornerDownRight } from "lucide-react";
+import { Plus, MessageSquareMore, LifeBuoy, CornerDownRight, Lock } from "lucide-react";
 import { db, schema } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { parentTitles, checklistCounts, dayStreak, getKrOptions, getTeam, getToday, salahStreak, taskTallies } from "@/lib/queries";
@@ -31,22 +31,19 @@ export default async function TodayPage() {
   // one round of reads, then one more for the counts that depend on them
   const [d, team, krOpts, myKrs] = await Promise.all([
     getToday(me), getTeam(), getKrOptions(),
-    db.select({ kr: schema.keyResults, obj: schema.objectives.title }).from(schema.keyResults)
+    db.select({ kr: schema.keyResults, obj: schema.objectives.title, personal: sql<boolean>`${schema.objectives.scope} = 'personal'` }).from(schema.keyResults)
       .innerJoin(schema.objectives, eq(schema.keyResults.objectiveId, schema.objectives.id))
       .where(and(eq(schema.keyResults.ownerId, me.id), eq(schema.objectives.quarter, quarter), eq(schema.objectives.archived, false))),
   ]);
   const krIds = myKrs.map((k) => k.kr.id);
-  const [steps, tallies, lastCheckins, parents, tree] = await Promise.all([
+  const [steps, tallies, lastCheckins, parents] = await Promise.all([
     checklistCounts(d.myTasks.map((t) => t.id)),
     taskTallies(krIds),
     krIds.length ? db.select({ id: schema.krCheckins.keyResultId, at: sql<string>`max(${schema.krCheckins.createdAt})` })
       .from(schema.krCheckins).where(inArray(schema.krCheckins.keyResultId, krIds)).groupBy(schema.krCheckins.keyResultId) : Promise.resolve([]),
     parentTitles(d.myTasks.map((t) => t.parentId)),
-    goalTree(quarter),
   ]);
   const setup: Step[] = await gettingStarted(me);
-  // goals this person is part of: owns it, owns a key result, or has work linked to it
-  const myGoals = tree.map((o, i) => ({ o, i, p: objP(o) })).filter(({ o }) => o.ownerId === me.id || o.krs.some((k) => k.ownerId === me.id || k.tasks.some((t) => t.assigneeId === me.id || t.subs.some((x) => x.assigneeId === me.id)))).slice(0, 4);
   const { today } = d;
   const blocks = dayBlocks(me, today);
   const now = new Date();
@@ -219,19 +216,28 @@ export default async function TodayPage() {
           </Card>
 
           <Card title="Your goals" href="/goals">
-            {myKrs.length ? myKrs.map(({ kr, obj }) => {
-              const p = krProgress(kr, tallies.get(kr.id));
-              const h = health(p, expected, kr.confidence);
+            {myKrs.length ? [false, true].map((personal) => {
+              const list = myKrs.filter((k) => Boolean(k.personal) === personal);
+              if (!list.length) return null;
               return (
-                <Link key={kr.id} href={`/okrs#kr-${kr.id}`} className="flex items-center gap-3 rounded-md px-2 py-2 hover:bg-line-2">
-                  <ProgressRing value={p} size={38} stroke={4} tone={h === "risk" ? "#C0392B" : h === "watch" ? "#D9730D" : undefined} />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium">{kr.title}</p>
-                    <p className="flex items-center gap-2 text-[13px] text-ink-3"><span className="truncate">{obj}</span>{checkinDue(kr.id, kr.metric) && <span className="flex-none rounded-full bg-dawn-soft px-2 font-medium text-warn-text">Check-in due</span>}</p>
-                  </div>
-                </Link>
+                <div key={String(personal)} className={personal ? "mt-2 border-t border-line-2 pt-2" : undefined}>
+                  <p className="flex items-center gap-1.5 px-2 pb-1 text-[13px] font-medium text-ink-3">{personal ? <><Lock size={12} /> Personal, only you see these</> : "For the team"}</p>
+                  {list.map(({ kr, obj }) => {
+                    const p = krProgress(kr, tallies.get(kr.id));
+                    const h = health(p, expected, kr.confidence);
+                    return (
+                      <Link key={kr.id} href={`/okrs?view=${personal ? "mine" : "team"}#kr-${kr.id}`} className="flex items-center gap-3 rounded-md px-2 py-2 hover:bg-line-2">
+                        <ProgressRing value={p} size={38} stroke={4} tone={h === "risk" ? "#C0392B" : h === "watch" ? "#D9730D" : undefined} />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-medium">{kr.title}</p>
+                          <p className="flex items-center gap-2 text-[13px] text-ink-3"><span className="truncate">{obj}</span>{checkinDue(kr.id, kr.metric) && <span className="flex-none rounded-full bg-dawn-soft px-2 font-medium text-warn-text">Check-in due</span>}</p>
+                        </div>
+                      </Link>
+                    );
+                  })}
+                </div>
               );
-            }) : <p className="px-2 py-1 text-ink-3">You don't own a key result this quarter. <Link href="/goals" className="text-forest underline-offset-2 hover:underline">See the team's goals</Link></p>}
+            }) : <p className="px-2 py-1 text-ink-3">You don't own a key result this quarter. <Link href="/goals" className="text-forest underline-offset-2 hover:underline">See the team's goals</Link> or <Link href="/okrs?view=mine" className="text-forest underline-offset-2 hover:underline">set a personal one</Link>.</p>}
           </Card>
 
           <CloseDay faith={me.faithMode} closed={d.closed} streak={dayStreak(d.closedDays, today)}

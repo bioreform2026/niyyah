@@ -36,7 +36,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
     // key results this quarter
     db.select({ kr: schema.keyResults, obj: schema.objectives.title }).from(schema.keyResults)
       .innerJoin(schema.objectives, eq(schema.keyResults.objectiveId, schema.objectives.id))
-      .where(and(eq(schema.objectives.quarter, quarter), eq(schema.objectives.archived, false))),
+      .where(and(eq(schema.objectives.quarter, quarter), eq(schema.objectives.archived, false), eq(schema.objectives.scope, "team"))), // the weekly review covers team goals only
   ]);
   const krIds = krs.map((k) => k.kr.id);
   const [last, tallies] = await Promise.all([

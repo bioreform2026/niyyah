@@ -80,6 +80,8 @@ export const objectives = pgTable("objectives", {
   /** The company-level objective this one supports. */
   parentId: uuid("parent_id"),
   ownerId: uuid("owner_id").notNull().references(() => users.id),
+  /** team: everyone sees it and it counts toward the team. personal: one person's own, counted only for them. */
+  scope: text("scope").notNull().default("team"),
   archived: boolean("archived").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -135,6 +137,8 @@ export const tasks = pgTable("tasks", {
   title: text("title").notNull(),
   description: text("description"),
   status: taskStatusEnum("status").notNull().default("todo"),
+  /** Hours put into this task so far, as the team logs them. */
+  hours: doublePrecision("hours").notNull().default(0),
   priority: priorityEnum("priority").notNull().default("normal"),
   assigneeId: uuid("assignee_id").references(() => users.id),
   creatorId: uuid("creator_id").notNull().references(() => users.id),

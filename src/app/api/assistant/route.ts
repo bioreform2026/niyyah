@@ -7,7 +7,7 @@ import { audit, currentUser } from "@/lib/auth";
 import { getKrOptions, getProjects, getTeam, getQuarters } from "@/lib/queries";
 import { addDays, dueLabel, todayIn, weekday } from "@/lib/time";
 import { goalTree } from "@/lib/goals";
-import { objP, krP } from "@/lib/goal-math";
+import { objP, krP, overallP } from "@/lib/goal-math";
 
 export const maxDuration = 60;
 
@@ -99,12 +99,20 @@ export async function POST(req: Request) {
         },
       }),
       goals_progress: tool({
-        description: "Progress of this quarter's objectives and key results, as percentages.",
+        description: "Progress of this quarter's goals, as percentages. Team goals and the user's own personal goals are separate and must never be combined or averaged together.",
         inputSchema: z.object({}),
-        execute: async () => (await goalTree(quarter)).map((o) => ({
-          objective: o.title, owner: nameOf(o.ownerId), progress: `${Math.round(objP(o) * 100)}%`,
-          keyResults: o.krs.map((k) => ({ title: k.title, owner: nameOf(k.ownerId), progress: `${Math.round(krP(k) * 100)}%`, linkedTasks: k.tasks.length, doneTasks: k.tasks.filter((x) => x.done).length })),
-        })),
+        execute: async () => {
+          const fmt = (tree: Awaited<ReturnType<typeof goalTree>>) => ({
+            overall: `${Math.round(overallP(tree) * 100)}%`,
+            objectives: tree.map((o) => ({
+              objective: o.title, owner: nameOf(o.ownerId), progress: `${Math.round(objP(o) * 100)}%`,
+              keyResults: o.krs.map((k) => ({ title: k.title, owner: nameOf(k.ownerId), progress: `${Math.round(krP(k) * 100)}%`, linkedTasks: k.tasks.length, doneTasks: k.tasks.filter((x) => x.done).length })),
+            })),
+          });
+          const O = schema.objectives;
+          const [team, mine] = await Promise.all([goalTree(quarter, eq(O.scope, "team")), goalTree(quarter, and(eq(O.scope, "personal"), eq(O.ownerId, me.id))!)]);
+          return { teamGoals: fmt(team), myPersonalGoals: fmt(mine) };
+        },
       }),
       requests: tool({
         description: "Open requests (asks for updates, tickets): those waiting on the user, and those the user is waiting on.",

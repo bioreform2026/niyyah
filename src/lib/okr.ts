@@ -1,7 +1,7 @@
 import type { KeyResult } from "@/db/schema";
 
 /** done: tasks fully done; weighted: done plus partial credit for sub-tasks finished. */
-export type TaskTally = { total: number; done: number; weighted?: number };
+export type TaskTally = { total: number; done: number; weighted?: number; hours?: number };
 
 /** 0..1 progress for a key result. Task-metric KRs move as linked tasks get done. */
 export function krProgress(kr: KeyResult, tally?: TaskTally) {

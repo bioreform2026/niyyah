@@ -4,11 +4,14 @@ import { PageHeader } from "@/components/page-header";
 import Link from "next/link";
 import { Suspense } from "react";
 import clsx from "clsx";
-import { Plus } from "lucide-react";
+import { Clock, Plus } from "lucide-react";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { getOkrs, getQuarters, getTeam } from "@/lib/queries";
+import { okrView, viewParam, viewWhere } from "@/lib/okr-view";
+import { GoalScope } from "@/components/goal-scope";
+import { fmtHours } from "@/lib/time";
 import { fmtMetric, health, krProgress, quarterElapsed } from "@/lib/okr";
 import { prettyDate, todayIn, dueLabel } from "@/lib/time";
 import { Avatar, ComposeButton, Empty, ProgressBar } from "@/components/ui";
@@ -24,14 +27,19 @@ const HEALTH = {
   risk: { label: "At risk", cls: "text-urgent" },
 };
 
-export default async function OkrsPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+export default async function OkrsPage({ searchParams }: { searchParams: Promise<{ q?: string; view?: string }> }) {
   const sp = await searchParams;
   const me = await requireUser();
   const { current, all } = await getQuarters(me);
   const quarter = sp.q && /^\d{4}-Q[1-4]$/.test(sp.q) ? sp.q : current;
-  const [{ objs, krs, tallies, linked, checkins }, team] = await Promise.all([getOkrs(quarter), getTeam()]);
+  const team = await getTeam();
+  const view = okrView(me, team, sp.view);
+  const v = viewParam(view);
+  const personal = view.scope === "personal";
+  const { objs, krs, tallies, linked, checkins } = await getOkrs(quarter, viewWhere(view));
   const byId = new Map(team.map((u) => [u.id, u]));
-  const archived = await db.select().from(schema.objectives).where(and(eq(schema.objectives.quarter, quarter), eq(schema.objectives.archived, true)));
+  const totalHours = [...tallies.values()].reduce((a, t) => a + (t.hours ?? 0), 0);
+  const archived = await db.select().from(schema.objectives).where(and(eq(schema.objectives.quarter, quarter), eq(schema.objectives.archived, true), viewWhere(view)));
   const expected = quarterElapsed(quarter);
   const today = todayIn(me.timezone);
   const week = Math.min(13, Math.max(1, Math.ceil(expected * 13)));
@@ -59,18 +67,23 @@ export default async function OkrsPage({ searchParams }: { searchParams: Promise
         actions={<>
           <div className="flex flex-wrap gap-1">
             {all.map((q) => (
-              <Link key={q} href={`/okrs?q=${q}`} className={clsx("rounded-full px-3 py-1 text-[13px] font-medium", q === quarter ? "bg-sage text-forest" : "bg-surface text-ink-2 shadow-[var(--shadow-raised)] hover:text-ink")}>{q.replace("-", " ")}</Link>
+              <Link key={q} href={`/okrs?q=${q}&view=${v}`} className={clsx("rounded-full px-3 py-1 text-[13px] font-medium", q === quarter ? "bg-sage text-forest" : "bg-surface text-ink-2 shadow-[var(--shadow-raised)] hover:text-ink")}>{q.replace("-", " ")}</Link>
             ))}
           </div>
-          <Suspense><NewObjective quarter={quarter} team={team} meId={me.id} parents={objs.map((o) => ({ id: o.id, title: o.title }))} /></Suspense>
+          {(view.scope === "team" || view.mine || me.role === "admin") && (
+            <Suspense><NewObjective quarter={quarter} team={team} meId={me.id} personal={personal} ownerId={personal ? view.ownerId : me.id} admin={me.role === "admin"} parents={personal ? [] : objs.map((o) => ({ id: o.id, title: o.title }))} /></Suspense>
+          )}
         </>} />
+
+      <div className="mb-6"><GoalScope base="/okrs" quarter={quarter} view={v} people={me.role === "admin" ? team.filter((u) => u.id !== me.id).map((u) => ({ id: u.id, name: u.name })) : undefined} /></div>
 
       {krStats.length > 0 && (
         <section className="mb-8 grid gap-4 rounded-lg border border-line bg-surface p-5 sm:grid-cols-[1.4fr_1fr]" aria-label="Quarter summary">
           <div>
-            <p className="text-ink-2">{quarter.replace("-", " ")} is {Math.round(overall * 100)}% done, {expected >= 1 ? "and the quarter is over." : `week ${week} of 13.`}</p>
+            <p className="text-ink-2">{personal ? (view.mine ? "Your personal goals are" : `${view.ownerName.split(" ")[0]}'s personal goals are`) : "The team's goals are"} {Math.round(overall * 100)}% done, {expected >= 1 ? "and the quarter is over." : `week ${week} of 13.`}</p>
             <div className="mt-3"><ProgressBar value={overall} expected={Math.min(1, expected)} /></div>
-            <p className="mt-2 text-xs text-ink-3">The tick shows where we should be by today.</p>
+            {totalHours > 0 && <p className="mt-2 flex items-center gap-1.5 text-[13px] text-ink-2"><Clock size={13} /> {fmtHours(totalHours)} spent on {personal ? "these goals" : "team goals"} this quarter</p>}
+            <p className="mt-2 text-xs text-ink-3">The tick shows where {personal ? "you" : "we"} should be by today.{personal && " Personal goals are counted on their own, never in the team's number."}</p>
           </div>
           <div className="flex items-center gap-6 sm:justify-end">
             <Stat n={counts.track} label="on track" cls="text-forest" />
@@ -81,7 +94,9 @@ export default async function OkrsPage({ searchParams }: { searchParams: Promise
       )}
 
       {!objs.length ? (
-        <Empty scene="goals" title={`No objectives for ${quarter.replace("-", " ")} yet.`}>Start with the two or three outcomes that would make this quarter a win.</Empty>
+        <Empty scene="goals" title={personal ? `No personal goals for ${quarter.replace("-", " ")} yet` : `No team objectives for ${quarter.replace("-", " ")} yet`}>
+          {personal ? "Personal goals are yours alone: what you want to grow in or deliver this quarter. They never change the team's numbers." : "Start with the two or three outcomes that would make this quarter a win for the team."}
+        </Empty>
       ) : (
         <div className="space-y-10">
           {ordered.map(({ o, depth }, oi) => {
@@ -97,7 +112,7 @@ export default async function OkrsPage({ searchParams }: { searchParams: Promise
                     {o.description && <p className="mt-0.5 text-ink-2">{o.description}</p>}
                     <p className="mt-1 flex items-center gap-1.5 text-xs text-ink-3"><Avatar user={byId.get(o.ownerId)} size={16} /> {byId.get(o.ownerId)?.name}, {Math.round(op * 100)}% overall</p>
                   </div>
-                  {(o.ownerId === me.id || me.role === "admin") && <EditObjective o={o} team={team} canDelete parents={objs.filter((x) => !x.parentId).map((x) => ({ id: x.id, title: x.title }))} />}
+                  {(o.ownerId === me.id || me.role === "admin") && <EditObjective o={o} team={team} canDelete parents={personal ? [] : objs.filter((x) => !x.parentId).map((x) => ({ id: x.id, title: x.title }))} />}
                 </div>
                 <div className="overflow-hidden rounded-lg border border-line bg-surface">
                   {mine.map(({ k, p, h }, ki) => {
@@ -115,6 +130,7 @@ export default async function OkrsPage({ searchParams }: { searchParams: Promise
                                 {k.metric === "tasks"
                                   ? `${tally?.done ?? 0} of ${tally?.total ?? 0} linked tasks done`
                                   : `${fmtMetric(k, k.currentValue)} of ${fmtMetric(k, k.targetValue)}, confidence ${k.confidence}/10`}
+                                {(tally?.hours ?? 0) > 0 && <span className="ml-2 flex items-center gap-1"><Clock size={12} /> {fmtHours(tally!.hours!)} spent</span>}
                               </p>
                             </div>
                           </div>
@@ -140,7 +156,7 @@ export default async function OkrsPage({ searchParams }: { searchParams: Promise
                       </div>
                     );
                   })}
-                  <div className="px-3 py-2"><AddKeyResult objectiveId={o.id} team={team} meId={me.id} /></div>
+                  <div className="px-3 py-2"><AddKeyResult objectiveId={o.id} team={team} meId={me.id} fixedOwner={o.scope === "personal" ? o.ownerId : undefined} /></div>
                 </div>
               </section>
             );

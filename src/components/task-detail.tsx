@@ -3,12 +3,13 @@
 import { useEffect, useState, useTransition } from "react";
 import clsx from "clsx";
 import { Check, MessageSquareMore, Trash2 } from "lucide-react";
-import { deleteTask, updateTask } from "@/lib/actions";
+import { deleteTask, logHours, updateTask } from "@/lib/actions";
 import type { Member, KrOption } from "@/lib/queries";
 import type { Prayer } from "@/db/schema";
 import { compose } from "./ui";
+import { fmtHours } from "@/lib/time";
 
-type T = { id: string; number: number; title: string; description: string | null; status: "todo" | "doing" | "done"; priority: string; assigneeId: string | null; dueDate: string | null; dueTime?: string | null; remindAt?: string | Date | null; block: Prayer | null; keyResultId: string | null; projectId: string | null };
+type T = { id: string; number: number; title: string; description: string | null; status: "todo" | "doing" | "done"; priority: string; assigneeId: string | null; dueDate: string | null; dueTime?: string | null; remindAt?: string | Date | null; block: Prayer | null; keyResultId: string | null; projectId: string | null; hours?: number };
 
 export function TaskHeader({ t, canDelete, canEdit }: { t: T; canDelete: boolean; canEdit: boolean }) {
   const [title, setTitle] = useState(t.title);
@@ -17,14 +18,12 @@ export function TaskHeader({ t, canDelete, canEdit }: { t: T; canDelete: boolean
   const save = (patch: Partial<T>) => start(() => updateTask(t.id, patch as never));
   return (
     <div>
-      <div className="-mb-8 flex justify-end">
-        <div className="flex gap-1">
-          {canDelete && <button className="btn btn-quiet h-7 px-2 text-[13px]" onClick={() => confirm("Delete this task? This can't be undone.") && start(() => deleteTask(t.id))}><Trash2 size={14} /> Delete</button>}
-        </div>
-      </div>
-      <textarea value={title} rows={1} readOnly={!canEdit} onChange={(e) => setTitle(e.target.value)} onBlur={() => title.trim() && title !== t.title && save({ title: title.trim() })}
+      <div className="flex items-start gap-3">
+        <textarea value={title} rows={1} readOnly={!canEdit} onChange={(e) => setTitle(e.target.value)} onBlur={() => title.trim() && title !== t.title && save({ title: title.trim() })}
         onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), (e.target as HTMLTextAreaElement).blur())}
-        className="w-full resize-none bg-transparent font-display text-[24px] leading-7 leading-tight outline-none [field-sizing:content]" aria-label="Title" />
+        className="min-w-0 flex-1 resize-none bg-transparent font-display text-[24px] leading-7 leading-tight outline-none [field-sizing:content]" aria-label="Title" />
+        {canDelete && <button className="btn btn-quiet h-7 flex-none px-2 text-[13px]" onClick={() => confirm("Delete this task? This can't be undone.") && start(() => deleteTask(t.id))}><Trash2 size={14} /> Delete</button>}
+      </div>
       <textarea value={desc} readOnly={!canEdit} onChange={(e) => setDesc(e.target.value)} onBlur={() => desc !== (t.description ?? "") && save({ description: desc })}
         placeholder="Add a description: context, links, what done looks like" rows={4}
         className="mt-2 w-full resize-none rounded-md bg-transparent p-2 -mx-2 text-ink outline-none hover:bg-line-2/60 focus:bg-surface focus:shadow-[0_0_0_1px_var(--color-line)] [field-sizing:content] min-h-24" aria-label="Description" />
@@ -32,7 +31,7 @@ export function TaskHeader({ t, canDelete, canEdit }: { t: T; canDelete: boolean
   );
 }
 
-export function TaskProps({ t: server, team, krs, projects, faith, meId, canEdit }: { t: T; team: Member[]; krs: KrOption[]; projects: { id: string; name: string }[]; faith: boolean; meId: string; canEdit: boolean }) {
+export function TaskProps({ t: server, subHours = 0, team, krs, projects, faith, meId, canEdit }: { t: T; subHours?: number; team: Member[]; krs: KrOption[]; projects: { id: string; name: string }[]; faith: boolean; meId: string; canEdit: boolean }) {
   // show the change immediately; the server catches up in the background
   const [t, setT] = useState(server);
   useEffect(() => setT(server), [server]);
@@ -88,6 +87,7 @@ export function TaskProps({ t: server, team, krs, projects, faith, meId, canEdit
           {krs.map((k) => <option key={k.id} value={k.id}>{k.quarter} · {k.title}</option>)}
         </select>
       </Prop>
+      <TimeSpent id={t.id} hours={t.hours ?? 0} subHours={subHours} />
       {assignee && assignee.id !== meId && (
         <button className="btn btn-line w-full justify-center" onClick={() => compose({ kind: "request", defaults: { reqType: "update", toId: assignee.id, taskId: t.id, keyResultId: t.keyResultId ?? "", title: `Update on BR-${t.number}: ${t.title}` } })}>
           <MessageSquareMore size={15} /> Ask {assignee.name.split(" ")[0]} for an update
@@ -99,4 +99,42 @@ export function TaskProps({ t: server, team, krs, projects, faith, meId, canEdit
 
 function Prop({ label, children }: { label: string; children: React.ReactNode }) {
   return <label className="block"><span className="mb-1 block text-xs text-ink-3">{label}</span>{children}</label>;
+}
+
+
+
+/** Time spent: one number, three quick buttons, and the total can be typed over if it's off. */
+function TimeSpent({ id, hours: server, subHours }: { id: string; hours: number; subHours: number }) {
+  const [h, setH] = useState(server);
+  useEffect(() => setH(server), [server]);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [, start] = useTransition();
+  const add = (x: number) => { setH((v) => Math.max(0, v + x)); start(async () => { const r = await logHours(id, { add: x }); setH(r.hours); }); };
+  const setTotal = () => {
+    setEditing(false);
+    const n = Number(draft.replace(",", "."));
+    if (!Number.isFinite(n) || n < 0) return;
+    setH(n); start(async () => { const r = await logHours(id, { total: n }); setH(r.hours); });
+  };
+  return (
+    <div>
+      <span className="mb-1 block text-xs text-ink-3">Time spent</span>
+      <div className="flex items-center gap-2">
+        {editing ? (
+          <input autoFocus inputMode="decimal" className="field h-9 w-20 py-0" value={draft} aria-label="Total hours"
+            onChange={(e) => setDraft(e.target.value)} onBlur={setTotal} onKeyDown={(e) => { if (e.key === "Enter") setTotal(); if (e.key === "Escape") setEditing(false); }} />
+        ) : (
+          <button type="button" title="Click to type the total in hours" onClick={() => { setDraft(String(h)); setEditing(true); }}
+            className="h-9 min-w-16 rounded-md px-2 text-left text-[17px] font-semibold tabular-nums hover:bg-line-2">{fmtHours(h)}</button>
+        )}
+        <div className="ml-auto flex gap-1">
+          {([[0.25, "+15m"], [0.5, "+30m"], [1, "+1h"]] as const).map(([x, l]) => (
+            <button key={l} type="button" className="btn btn-line h-8 px-2 text-[13px]" onClick={() => add(x)}>{l}</button>
+          ))}
+        </div>
+      </div>
+      {subHours > 0 && <p className="mt-1 text-[13px] text-ink-3">Plus {fmtHours(subHours)} in sub-tasks, {fmtHours(h + subHours)} in all</p>}
+    </div>
+  );
 }
