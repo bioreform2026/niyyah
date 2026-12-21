@@ -93,7 +93,7 @@ export function Subtasks({ parentId, parentDone, items, team, today, canEdit, ch
             <li key={s.taskId} draggable={canEdit && !editing} onDragStart={() => setDrag(s.taskId)} onDragOver={(e) => e.preventDefault()} onDrop={() => dropOn(s.taskId)}
               className={clsx("group flex min-h-11 items-center gap-2 px-2 md:min-h-10", drag === s.taskId && "opacity-40")}>
               {canEdit && <GripVertical size={14} className="flex-none cursor-grab text-ink-3/50 opacity-0 group-hover:opacity-100" aria-hidden />}
-              <button className="check relative before:absolute before:-inset-3 before:content-['']" data-done={s.done} disabled={!s.mine || s.taskId.startsWith("tmp")} title={s.mine ? undefined : "Only the person it's assigned to can tick this"} onClick={() => toggle(s)} aria-label={s.done ? "Mark as not done" : "Mark as done"}>
+              <button className="check relative before:absolute before:-inset-3 before:content-['']" data-done={s.done} disabled={!s.mine || s.taskId.startsWith("tmp")} title={s.mine ? undefined : "Only the person who made it or the person doing it can tick this"} onClick={() => toggle(s)} aria-label={s.done ? "Mark as not done" : "Mark as done"}>
                 {s.done && <Check size={12} strokeWidth={3} />}
               </button>
               {editing === s.taskId ? (

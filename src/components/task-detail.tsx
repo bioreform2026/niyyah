@@ -44,7 +44,7 @@ export function TaskProps({ t: server, ownerName, subHours = 0, team, krs, proje
   return (
     <>
     <fieldset disabled={!canEdit} className="space-y-4">
-      {!canEdit && <p className="rounded-md bg-paper px-3 py-2 text-[13px] text-ink-2">This is {ownerName ?? "someone else"}'s task, so only they can change it. You can comment or ask them for an update.</p>}
+      {!canEdit && <p className="rounded-md bg-paper px-3 py-2 text-[13px] text-ink-2">Only {ownerName || "the people on this task"} can change this. You can still comment or ask for an update.</p>}
       <div className="grid grid-cols-3 gap-1 rounded-md bg-line-2 p-1" role="radiogroup" aria-label="Status">
         {([["todo", "To do"], ["doing", "In progress"], ["done", "Done"]] as const).map(([s, l]) => (
           <button key={s} role="radio" aria-checked={t.status === s} onClick={() => save({ status: s })}

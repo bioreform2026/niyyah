@@ -140,10 +140,10 @@ export default async function OkrsPage({ searchParams }: { searchParams: Promise
                             <ProgressBar value={p} expected={Math.min(1, expected)} tone={h === "risk" ? "urgent" : h === "watch" ? "high" : "forest"} />
                           </div>
                           <div className="flex items-center gap-1 md:w-[220px] md:justify-end">
-                            {canEditKr(me, k) && <CheckIn kr={k} />}
+                            {canEditKr(me, k, o) && <CheckIn kr={k} />}
                             <ComposeButton kind="task" defaults={{ keyResultId: k.id, assigneeId: k.ownerId }} label="Add task to this key result" className="btn btn-quiet h-7 px-2 text-[13px]"><Plus size={14} /> Task</ComposeButton>
-                            {canEditKr(me, k) && <EditKeyResult kr={k} team={team} history={checkins.filter((c) => c.keyResultId === k.id).slice(0, 20).map((c) => ({ id: c.id, value: c.value, confidence: c.confidence, note: c.note, createdAt: c.createdAt.toISOString(), by: byId.get(c.userId)?.name.split(" ")[0] }))} />}
-                            {canEditKr(me, k) && <DeleteKr id={k.id} />}
+                            {canEditKr(me, k, o) && <EditKeyResult kr={k} team={team} history={checkins.filter((c) => c.keyResultId === k.id).slice(0, 20).map((c) => ({ id: c.id, value: c.value, confidence: c.confidence, note: c.note, createdAt: c.createdAt.toISOString(), by: byId.get(c.userId)?.name.split(" ")[0] }))} />}
+                            {canEditKr(me, k, o) && <DeleteKr id={k.id} />}
                           </div>
                         </div>
                         {tasks.length > 0 && (
@@ -169,13 +169,13 @@ export default async function OkrsPage({ searchParams }: { searchParams: Promise
   );
 }
 
-function Archived({ items, meId }: { items: { id: string; title: string; ownerId: string }[]; meId: string }) {
+function Archived({ items, meId }: { items: { id: string; title: string; ownerId: string; creatorId: string | null }[]; meId: string }) {
   if (!items.length) return null;
   return (
     <details className="mt-10">
       <summary className="cursor-pointer text-ink-3 hover:text-ink-2">{items.length} archived objective{items.length === 1 ? "" : "s"}</summary>
       <ul className="mt-2 space-y-1">
-        {items.map((o) => <li key={o.id} className="flex items-center gap-3 rounded-md border border-line bg-surface px-3 py-2"><span className="flex-1 text-ink-2">{o.title}</span>{o.ownerId === meId && <RestoreObjective id={o.id} />}</li>)}
+        {items.map((o) => <li key={o.id} className="flex items-center gap-3 rounded-md border border-line bg-surface px-3 py-2"><span className="flex-1 text-ink-2">{o.title}</span>{canEditObjective({ id: meId }, o) && <RestoreObjective id={o.id} />}</li>)}
       </ul>
     </details>
   );

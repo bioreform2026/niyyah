@@ -80,6 +80,8 @@ export const objectives = pgTable("objectives", {
   /** The company-level objective this one supports. */
   parentId: uuid("parent_id"),
   ownerId: uuid("owner_id").notNull().references(() => users.id),
+  /** who set it up; they keep the right to edit it after handing it to an owner */
+  creatorId: uuid("creator_id").references(() => users.id),
   /** team: everyone sees it and it counts toward the team. personal: one person's own, counted only for them. */
   scope: text("scope").notNull().default("team"),
   archived: boolean("archived").notNull().default(false),
@@ -91,6 +93,7 @@ export const keyResults = pgTable("key_results", {
   objectiveId: uuid("objective_id").notNull().references(() => objectives.id, { onDelete: "cascade" }),
   title: text("title").notNull(),
   ownerId: uuid("owner_id").notNull().references(() => users.id),
+  creatorId: uuid("creator_id").references(() => users.id),
   metric: metricEnum("metric").notNull().default("number"),
   startValue: doublePrecision("start_value").notNull().default(0),
   targetValue: doublePrecision("target_value").notNull().default(100),

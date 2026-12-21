@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { FolderKanban, MessagesSquare, Target } from "lucide-react";
 import { db, schema } from "@/db";
-import { canEditTask, taskOwner } from "@/lib/perm";
+import { canEditTask, taskEditors } from "@/lib/perm";
 import { requireUser } from "@/lib/auth";
 import { getComments, getKrOptions, getProjects, getTeam } from "@/lib/queries";
 import { blockLabel, dueLabel, prettyDate, todayIn } from "@/lib/time";
@@ -107,7 +107,7 @@ export default async function TaskPage({ params }: { params: Promise<{ number: s
           </div>
         </div>
         <aside className="lg:sticky lg:top-16 lg:self-start">
-          <TaskProps t={t} ownerName={byId.get(taskOwner(t))?.name.split(" ")[0]} subHours={subs.reduce((a, x) => a + x.hours, 0)} team={active} krs={krs} projects={projects} faith={me.faithMode} meId={me.id} canEdit={canEdit} />
+          <TaskProps t={t} ownerName={taskEditors(t).map((id) => byId.get(id)?.name.split(" ")[0]).filter(Boolean).join(" or ")} subHours={subs.reduce((a, x) => a + x.hours, 0)} team={active} krs={krs} projects={projects} faith={me.faithMode} meId={me.id} canEdit={canEdit} />
           <p className="mt-5 flex items-center gap-2 text-xs text-ink-3"><Avatar user={creator} size={18} /> Created by {creator?.name} on {t.createdAt.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</p>
         </aside>
       </div>

@@ -152,7 +152,7 @@ function TaskNode({ t, who, byId, open, onFlip, onTick, meId }: { meId: string; 
   return (
     <li>
       <div className="group flex min-h-10 items-center gap-2.5 rounded-md px-1.5 hover:bg-line-2">
-        <button className="check relative before:absolute before:-inset-3 before:content-['']" data-done={t.done} disabled={!canEditTask({ id: meId }, t)} title={canEditTask({ id: meId }, t) ? undefined : "Only the person it's assigned to can tick this"} onClick={() => onTick(t.id, t.title)} aria-label={t.done ? `Mark ${t.title} as not done` : `Mark ${t.title} as done`}>
+        <button className="check relative before:absolute before:-inset-3 before:content-['']" data-done={t.done} disabled={!canEditTask({ id: meId }, t)} title={canEditTask({ id: meId }, t) ? undefined : "Only the person who made it or the person doing it can tick this"} onClick={() => onTick(t.id, t.title)} aria-label={t.done ? `Mark ${t.title} as not done` : `Mark ${t.title} as done`}>
           {t.done && <Check size={12} strokeWidth={3} />}
         </button>
         <Link href={`/tasks/${t.number}`} className={clsx("min-w-0 flex-1 truncate hover:underline", t.done && "text-ink-3 line-through decoration-ink-3/50")}>{t.title}</Link>
@@ -168,7 +168,7 @@ function TaskNode({ t, who, byId, open, onFlip, onTick, meId }: { meId: string; 
         <ul className="ml-3 border-l border-line pl-3">
           {t.subs.map((s) => (
             <li key={s.id} className="flex min-h-9 items-center gap-2.5 rounded-md px-1.5 hover:bg-line-2">
-              <button className="check relative before:absolute before:-inset-3 before:content-['']" data-done={s.done} disabled={!canEditTask({ id: meId }, s)} title={canEditTask({ id: meId }, s) ? undefined : "Only the person it's assigned to can tick this"} onClick={() => onTick(s.id, s.title)} aria-label={s.done ? `Mark ${s.title} as not done` : `Mark ${s.title} as done`}>
+              <button className="check relative before:absolute before:-inset-3 before:content-['']" data-done={s.done} disabled={!canEditTask({ id: meId }, s)} title={canEditTask({ id: meId }, s) ? undefined : "Only the person who made it or the person doing it can tick this"} onClick={() => onTick(s.id, s.title)} aria-label={s.done ? `Mark ${s.title} as not done` : `Mark ${s.title} as done`}>
                 {s.done && <Check size={12} strokeWidth={3} />}
               </button>
               <Link href={`/tasks/${s.number}`} className={clsx("min-w-0 flex-1 truncate text-[13px] hover:underline", s.done && "text-ink-3 line-through decoration-ink-3/50")}>{s.title}</Link>

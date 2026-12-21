@@ -67,7 +67,7 @@ export function TaskRow({ t }: { t: RowTask }) {
         className={clsx("group relative flex min-h-11 items-center gap-3 bg-surface px-2 py-1.5 hover:bg-[#F6F9F7] md:min-h-10", done && "text-ink-3", dx === 0 && "transition-transform duration-150")}
         style={{ transform: dx ? `translateX(${dx}px)` : undefined }}
         onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={() => { setDx(0); touch.current = null; }}>
-        <button className="check before:absolute before:-inset-3 before:content-[''] relative" data-done={done} aria-label={done ? "Mark as not done" : "Mark as done"} disabled={t.readOnly} title={t.readOnly ? "Only the person it's assigned to can tick this" : undefined} onClick={toggle}>
+        <button className="check before:absolute before:-inset-3 before:content-[''] relative" data-done={done} aria-label={done ? "Mark as not done" : "Mark as done"} disabled={t.readOnly} title={t.readOnly ? "Only the person who made it or the person doing it can tick this" : undefined} onClick={toggle}>
           {done && <Check size={12} strokeWidth={3} />}
         </button>
         <Link href={`/tasks/${t.number}`} className="flex min-w-0 flex-1 items-center gap-2">

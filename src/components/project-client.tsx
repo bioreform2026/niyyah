@@ -2,9 +2,9 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Archive, Pencil, Plus } from "lucide-react";
+import { Archive, Pencil, Plus, Trash2 } from "lucide-react";
 import { Modal, ModalHead } from "./ui";
-import { createProject, updateProject } from "@/lib/actions";
+import { createProject, deleteProject, updateProject } from "@/lib/actions";
 
 const COLORS = ["#0B7A5E", "#1F6B47", "#4B4FB8", "#AE2E24", "#206A83", "#9E4C00", "#5B7F24"];
 type F = { name: string; description: string; leadId: string; color: string; status: "active" | "paused" | "done"; targetDate: string };
@@ -69,6 +69,7 @@ export function EditProject({ p, team }: { p: F & { id: string }; team: { id: st
         <Fields f={f} setF={setF} team={team} />
         <div className="flex flex-wrap items-center gap-2 px-6 pb-5 pt-3">
           <button className="btn btn-quiet" disabled={pending} onClick={() => confirm("Archive this project? Its tasks stay, unlinked from the project list.") && start(async () => { await updateProject(p.id, { archived: true }); router.push("/projects"); })}><Archive size={15} /> Archive</button>
+          <button className="btn btn-quiet hover:text-urgent" disabled={pending} onClick={() => confirm(`Delete “${p.name}” for good? Its tasks and docs stay, just without a project. This can't be undone.`) && start(async () => { await deleteProject(p.id); router.push("/projects"); })}><Trash2 size={15} /> Delete</button>
           <span className="flex-1" />
           <button className="btn btn-quiet" onClick={() => setOpen(false)}>Cancel</button>
           <button className="btn btn-primary" disabled={pending || !f.name.trim()} onClick={() => start(async () => { await updateProject(p.id, { ...f, targetDate: f.targetDate || null }); setOpen(false); })}>{pending ? "Saving…" : "Save changes"}</button>
