@@ -1,10 +1,12 @@
 "use client";
+import { isFaith } from "./ui";
+import { fmtHours } from "@/lib/time";
 
 import Link from "next/link";
 import { useOptimistic, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import clsx from "clsx";
-import { AlarmClock, Check, Repeat, Target } from "lucide-react";
+import { AlarmClock, Check, Clock, Repeat, Target } from "lucide-react";
 import { snoozeTask, toggleTask } from "@/lib/actions";
 import { Avatar, Menu, MenuItem, PriorityIcon, ProgressRing, toast } from "./ui";
 import { updateTask } from "@/lib/actions";
@@ -15,6 +17,9 @@ export type RowTask = {
   dueLabel?: string | null; overdue?: boolean; kr?: string | null; assignee?: { name: string; color: string } | null; showAssignee?: boolean; meta?: string | null; repeat?: boolean; checklist?: { done: number; total: number } | null;
   /** someone else's task: you can open it, but not tick, snooze or swipe it */
   readOnly?: boolean;
+  /** hours logged, and whether a timer is running on it */
+  hours?: number;
+  timing?: boolean;
 };
 
 const SNOOZE = [["1h", "In an hour"], ["3h", "In 3 hours"], ["tonight", "Tonight, 9 pm"], ["tomorrow", "Tomorrow"], ["nextweek", "Next Monday"]] as const;
@@ -34,7 +39,7 @@ export function TaskRow({ t }: { t: RowTask }) {
     setDone(next);
     if (next) buzz();
     const r = await toggleTask(t.id);
-    if (next) toast({ text: `Done: ${t.title}`, action: { label: "Undo", run: () => toggleTask(t.id).then(() => router.refresh()) } });
+    if (next) toast({ text: `${isFaith() ? "Alhamdulillah. " : ""}Done: ${t.title}`, action: { label: "Undo", run: () => toggleTask(t.id).then(() => router.refresh()) } });
     if (r?.parentReady) toast({ text: `That was the last step of “${r.parentReady.title}”. Close it too?`, action: { label: "Mark done", run: () => updateTask(r.parentReady!.id, { status: "done" }).then(() => router.refresh()) } });
   });
   const snooze = (p: Preset) => start(async () => {
@@ -77,10 +82,11 @@ export function TaskRow({ t }: { t: RowTask }) {
             {t.status === "doing" && !done && <span className="sr-only">(in progress)</span>}
           </span>
           {/* phones: the details go under the title instead of squeezing it */}
-          {(t.dueLabel || (t.checklist && t.checklist.total > 0) || t.meta) && (
+          {(t.dueLabel || (t.checklist && t.checklist.total > 0) || t.meta || (t.hours ?? 0) > 0) && (
             <span className="mt-0.5 flex items-center gap-2 text-[13px] text-ink-3 md:hidden">
               {t.dueLabel && <span className={clsx(t.overdue && !done && "font-medium text-warn-text")}>{t.dueLabel}</span>}
               {t.checklist && t.checklist.total > 0 && <span className="tabular-nums">{t.checklist.done}/{t.checklist.total} steps</span>}
+              {(t.hours ?? 0) > 0 && <span className="tabular-nums">{fmtHours(t.hours!)} spent</span>}
               {t.meta && <span className="truncate">{t.meta}</span>}
             </span>
           )}
@@ -92,6 +98,8 @@ export function TaskRow({ t }: { t: RowTask }) {
               <span className={clsx(t.checklist.done === t.checklist.total && "text-success")}>{t.checklist.done}/{t.checklist.total}</span>
             </span>
           )}
+          {t.timing ? <span className="flex items-center gap-1.5 font-medium text-sky-deep"><span className="h-2 w-2 animate-pulse rounded-full bg-sky-deep" />Timing</span>
+            : (t.hours ?? 0) > 0 && <span className="hidden items-center gap-1 tabular-nums md:flex" title="Time spent"><Clock size={13} />{fmtHours(t.hours!)}</span>}
           {t.meta && <span className="hidden max-w-48 truncate md:inline">{t.meta}</span>}
           {t.kr && <span className="hidden max-w-44 items-center gap-1.5 truncate text-ink-3 lg:inline-flex" title={`Key result: ${t.kr}`}><Target size={13} className="flex-none" /><span className="truncate">{t.kr}</span></span>}
           {t.dueLabel && <span className={clsx("hidden md:inline", t.overdue && !done && "font-medium text-warn-text")}>{t.dueLabel}</span>}

@@ -11,9 +11,11 @@ import { requireUser } from "@/lib/auth";
 import { getOkrs, getQuarters, getTeam } from "@/lib/queries";
 import { okrView, viewParam, viewWhere } from "@/lib/okr-view";
 import { GoalScope } from "@/components/goal-scope";
+import { Explain } from "@/components/guide";
+import { GoalTemplates } from "@/components/goal-templates";
 import { canEditKr, canEditObjective, canEditTask } from "@/lib/perm";
 import { fmtHours } from "@/lib/time";
-import { fmtMetric, health, krProgress, objectiveProgress, overallProgress, quarterElapsed } from "@/lib/okr";
+import { expectedFor, fmtMetric, health, krProgress, objectiveProgress, overallProgress, quarterElapsed } from "@/lib/okr";
 import { prettyDate, todayIn, dueLabel } from "@/lib/time";
 import { Avatar, ComposeButton, Empty, ProgressBar, ProgressRing } from "@/components/ui";
 import { TaskRow } from "@/components/task-row";
@@ -47,7 +49,7 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
 
   const krStats = krs.map((k) => {
     const p = krProgress(k, tallies.get(k.id));
-    return { k, p, h: health(p, expected, k.confidence) };
+    return { k, p, h: health(p, expectedFor(quarter, k.createdAt), k.confidence) };
   });
   // supporting objectives sit directly under the objective they support
   const roots = objs.filter((o) => !o.parentId || !objs.some((x) => x.id === o.parentId));
@@ -60,7 +62,7 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
     <div className="mx-auto max-w-[1160px] px-5 py-6 md:px-10 md:py-10">
       <SectionTabs section="goals" current="/goals" />
       <PageHeader hideTitle title="Objectives and key results" icon={<Target />} tone="indigo"
-        sub="What we want this quarter, how we'll know, and the work behind it. Check in weekly; tick work off right here."
+        sub={<>Each <Explain term="objective">objective</Explain> has 2 to 4 <Explain term="kr">key results</Explain> that prove it. Owners <Explain term="checkin">check in</Explain> weekly; linked tasks fill progress on their own.</>}
         guide={{ id: "okrs", scene: "goals", steps: [
           { title: "Write the objective", text: "One sentence anyone on the team understands. Give it one owner." },
           { title: "Add 2 to 4 key results", text: "Each one measurable: a number from and to, a percentage, money, or a set of linked tasks." },
@@ -87,7 +89,7 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
             <p className="text-ink-2">{personal ? (view.mine ? "Your personal goals are" : `${view.ownerName.split(" ")[0]}'s personal goals are`) : "The team's goals are"} {Math.round(overall * 100)}% done, {expected >= 1 ? "and the quarter is over." : `week ${week} of 13.`}</p>
             <div className="mt-3"><ProgressBar value={overall} expected={Math.min(1, expected)} /></div>
             {totalHours > 0 && <p className="mt-2 flex items-center gap-1.5 text-[13px] text-ink-2"><Clock size={13} /> {fmtHours(totalHours)} spent on {personal ? "these goals" : "team goals"} this quarter</p>}
-            <p className="mt-2 text-[13px] text-ink-3">The tick shows where {personal ? "you" : "we"} should be by today. Each objective counts equally; key results count by their weight.{personal && " Personal goals are counted on their own, never in the team's number."}</p>
+            <p className="mt-2 text-[13px] text-ink-3"><Explain term="pace">The tick</Explain> shows where {personal ? "you" : "we"} should be by today. Each objective counts equally; key results count by their weight.{personal && " Personal goals are counted on their own, never in the team's number."}</p>
           </div>
           </div>
           <div className="flex items-center gap-6 sm:justify-end">
@@ -98,6 +100,7 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
         </section>
       )}
 
+      {personal && view.mine && !objs.length && <GoalTemplates quarter={quarter} faith={me.faithMode} />}
       {!objs.length ? (
         <Empty scene="goals" title={personal ? `No personal goals for ${quarter.replace("-", " ")} yet` : `No team objectives for ${quarter.replace("-", " ")} yet`}>
           {personal ? "Personal goals are yours alone: what you want to grow in or deliver this quarter. They never change the team's numbers." : "Start with the two or three outcomes that would make this quarter a win for the team."}
@@ -115,6 +118,7 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
                     <h2 id={`oh-${o.id}`} className="text-[22px] font-semibold leading-7 tracking-[-0.025em]">{o.title}</h2>
                     {o.parentId && objs.find((x) => x.id === o.parentId) && <p className="mt-0.5 text-[13px] text-ink-3">Supports <a href={`#o-${o.parentId}`} className="text-forest hover:underline">{objs.find((x) => x.id === o.parentId)!.title}</a></p>}
                     {o.description && <p className="mt-0.5 text-ink-2">{o.description}</p>}
+                    {o.niyyah && <p className="mt-2 border-l-2 border-sky-deep pl-3 text-[15px] text-ink-2"><span className="mr-1.5 text-[13px] text-ink-3">{me.faithMode ? "Niyyah" : "Intention"}</span>{o.niyyah}</p>}
                     <p className="mt-1 flex items-center gap-1.5 text-[13px] text-ink-3"><Avatar user={byId.get(o.ownerId)} size={18} /> {byId.get(o.ownerId)?.name} · {mine.length} key result{mine.length === 1 ? "" : "s"}</p>
                   </div>
                   {canEditObjective(me, o) && <EditObjective o={o} team={team} canDelete parents={personal ? [] : objs.filter((x) => !x.parentId).map((x) => ({ id: x.id, title: x.title }))} />}
@@ -134,7 +138,8 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
                                 <Avatar user={byId.get(k.ownerId)} size={18} />
                                 {k.metric === "tasks"
                                   ? `${tally?.done ?? 0} of ${tally?.total ?? 0} linked tasks done`
-                                  : `${fmtMetric(k, k.currentValue)} of ${fmtMetric(k, k.targetValue)}, confidence ${k.confidence}/10`}
+                                  : k.metric === "milestone" ? `${fmtMetric(k, k.currentValue)} · ${k.confidence}/10 sure`
+                                  : `Now ${fmtMetric(k, k.currentValue)} · aiming for ${fmtMetric(k, k.targetValue)} · ${k.confidence}/10 sure`}
                                 {(tally?.hours ?? 0) > 0 && <span className="ml-2 flex items-center gap-1"><Clock size={12} /> {fmtHours(tally!.hours!)} spent</span>}
                                 {(k.weight ?? 1) !== 1 && <span className="ml-2 rounded bg-line-2 px-1.5">counts {k.weight}×</span>}
                               </p>
@@ -142,7 +147,7 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
                           </div>
                           <div>
                             <div className="mb-1 flex justify-between text-[13px]"><span className={HEALTH[h].cls}>{HEALTH[h].label}</span><span className="font-medium">{Math.round(p * 100)}%</span></div>
-                            <ProgressBar value={p} expected={Math.min(1, expected)} tone={h === "risk" ? "urgent" : h === "watch" ? "high" : "forest"} />
+                            <ProgressBar value={p} expected={expectedFor(quarter, k.createdAt)} tone={h === "risk" ? "urgent" : h === "watch" ? "high" : "forest"} />
                           </div>
                           <div className="flex items-center gap-1 md:w-[220px] md:justify-end">
                             {canEditKr(me, k, o) && <CheckIn kr={k} />}
@@ -169,6 +174,7 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
           })}
         </div>
       )}
+      {personal && view.mine && objs.length > 0 && <div className="mt-16"><GoalTemplates quarter={quarter} faith={me.faithMode} /></div>}
       <Archived items={archived} meId={me.id} />
     </div>
   );

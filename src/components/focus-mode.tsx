@@ -6,7 +6,7 @@ import { X } from "lucide-react";
 import { snoozeTask, toggleTask } from "@/lib/actions";
 import { buzz } from "@/lib/native";
 
-type Q = { id: string; number: number; title: string; note: string | null; late: boolean; block: string | null };
+type Q = { id: string; number: number; title: string; note: string | null; late: boolean; block: string | null; niyyah?: string | null };
 
 /** 33 beads, like a tasbih: the day's progress, filled bead by bead. */
 function Tasbih({ done, total }: { done: number; total: number }) {
@@ -68,8 +68,10 @@ export function FocusMode({ period, until, faith, queue: initial, doneToday, tot
       <div className="flex flex-1 flex-col justify-center py-10">
         {t ? (
           <div key={t.id} className="rise">
+            {faith && <p className="mb-4 font-arabic text-[22px] text-ink-3" lang="ar">بِسْمِ اللَّهِ</p>}
             {t.late && <p className="mb-3 text-[14px] text-ink-3">From an earlier day</p>}
             <h1 className="font-quiet text-[34px] font-normal leading-[1.18] tracking-[-0.01em] md:text-[46px]">{t.title}</h1>
+            {t.niyyah && <p className="mt-5 max-w-[60ch] border-l-2 border-sky-deep pl-3 text-[17px] leading-7 text-ink-2"><span className="block text-[13px] text-ink-3">{faith ? "Your niyyah" : "Why it matters"}</span>{t.niyyah}</p>}
             {t.note && <p className="mt-4 max-w-[60ch] text-[16px] leading-7 text-ink-2">{t.note}</p>}
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <button onClick={complete} className="btn btn-primary h-12 rounded-full px-7 text-[16px]">Done</button>

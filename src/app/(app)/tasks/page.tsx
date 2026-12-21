@@ -59,7 +59,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
     kr: t.keyResultId ? krName.get(t.keyResultId) : null,
     dueLabel: dueLabel(t.dueDate, t.dueTime, today), overdue: !!t.dueDate && t.dueDate < today,
     assignee: t.assigneeId ? byId.get(t.assigneeId) : null, showAssignee: scope !== "mine", readOnly: !canEditTask(me, t),
-    meta: t.parentId && parents.get(t.parentId) ? `in ${parents.get(t.parentId)}` : t.block && t.dueDate === today ? blockLabel(me, t.block, today) : null, repeat: !!t.routineId, checklist: steps.get(t.id),
+    meta: t.parentId && parents.get(t.parentId) ? `in ${parents.get(t.parentId)}` : t.block && t.dueDate === today ? blockLabel(me, t.block, today) : null, repeat: !!t.routineId, checklist: steps.get(t.id), hours: t.hours, timing: !!t.timerStartedAt,
   });
   const all = rows.map(toRow);
 

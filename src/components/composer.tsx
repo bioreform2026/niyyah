@@ -103,7 +103,7 @@ export function Composer({ me, team, krs, projects }: { me: Me; team: Member[]; 
         } else if (kind === "task") {
           const r = await createTask({
             title, description: f.description || null, assigneeId: assignee, priority: priority as "normal",
-            dueDate: due || null, dueTime: time || null, remindBefore: time ? remindBefore : undefined,
+            dueDate: due || null, dueTime: time || null, remindBefore: time ? remindBefore : undefined, estimate: p.estimate ?? null,
             block: (block || null) as Prayer | null, keyResultId: f.keyResultId || null, projectId: projectId || null,
           });
           const whom = assignee !== me.id ? ` for ${team.find((u) => u.id === assignee)?.name.split(" ")[0]}` : "";
@@ -251,7 +251,7 @@ export function Composer({ me, team, krs, projects }: { me: Me; team: Member[]; 
         {error && <p className="px-4 pb-2 text-sm text-urgent md:px-6" role="alert">{error}</p>}
         <div className="flex items-center justify-between gap-3 border-t border-line px-4 py-3 md:px-6">
           <p className="hidden text-[12px] text-ink-3 md:block">
-            <b className="font-semibold text-ink-2">@name</b> assigns · <b className="font-semibold text-ink-2">!high</b> · <b className="font-semibold text-ink-2">#project</b> · <kbd>⇧</kbd><kbd>↵</kbd> adds another
+            <b className="font-semibold text-ink-2">@name</b> assigns · <b className="font-semibold text-ink-2">!high</b> · <b className="font-semibold text-ink-2">#project</b> · <b className="font-semibold text-ink-2">~2h</b> takes · <kbd>⇧</kbd><kbd>↵</kbd> adds another
           </p>
           <button className="btn btn-primary ml-auto h-10 px-5 md:h-8 md:px-3" onClick={() => submit(false)} disabled={pending}>
             {pending ? "Adding…" : kind === "task" ? (repeat !== "none" ? "Add routine" : "Add task") : f.reqType === "update" ? "Send request" : "Raise ticket"}

@@ -17,11 +17,11 @@ export function CloseDay({ faith, closed, stats, streak }: {
   const name = faith ? "Muhasabah" : "Close the day";
 
   return (
-    <section className="rounded-lg border border-line bg-surface p-4">
+    <section className="rounded-[16px] bg-ink p-5 text-paper">
       <div className="flex items-start gap-3">
-        <span className="grid h-9 w-9 flex-none place-items-center rounded-md bg-[#232D4F] text-[#E9EEF7]">{faith ? <MoonStar size={17} /> : <Sunset size={17} />}</span>
-        <div className="min-w-0 flex-1">
-          <h2 className="text-[15px] font-semibold">{name}</h2>
+        <span className="grid h-10 w-10 flex-none place-items-center rounded-full bg-paper/10">{faith ? <MoonStar size={18} /> : <Sunset size={18} />}</span>
+        <div className="min-w-0 flex-1 [&_.text-ink-2]:text-paper/75">
+          <h2 className="text-[17px] font-semibold">{name}{faith && <span className="ml-2 font-arabic text-[18px] font-normal opacity-70" lang="ar">مُحَاسَبَة</span>}</h2>
           {closed ? (
             <p className="text-ink-2">Day closed. {stats.done} done{stats.salah !== null && <>, {stats.salah}/5 salah</>}.{streak > 1 && <> {streak} days closed in a row.</>}</p>
           ) : (
@@ -29,7 +29,7 @@ export function CloseDay({ faith, closed, stats, streak }: {
           )}
         </div>
       </div>
-      <button className={closed ? "btn btn-line mt-3 w-full justify-center" : "btn btn-primary mt-3 w-full justify-center"} onClick={() => setOpen(true)}>
+      <button className={closed ? "btn mt-4 w-full justify-center bg-paper/10 text-paper hover:bg-paper/20" : "btn mt-4 w-full justify-center bg-paper text-ink hover:bg-paper/90"} onClick={() => setOpen(true)}>
         {closed ? "Edit reflection" : faith ? "Start Muhasabah" : "Close the day"}
       </button>
 

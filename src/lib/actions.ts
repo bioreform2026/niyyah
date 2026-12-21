@@ -4,7 +4,7 @@ import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
-import { and, eq, gte, isNull, sql, count, inArray } from "drizzle-orm";
+import { and, eq, gte, isNull, sql, count, inArray, or } from "drizzle-orm";
 import { z } from "zod";
 import { canEditKr, canEditObjective, canEditTask } from "./perm";
 import { db, schema } from "@/db";
@@ -282,6 +282,8 @@ export async function setupFirstAdmin(_: unknown, form: FormData) {
 const HHMM = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const taskInput = z.object({
   title: z.string().trim().min(1).max(300),
+  estimate: z.number().min(0).max(1000).nullable().optional(),
+  niyyah: z.string().trim().max(300).nullable().optional(),
   description: z.string().max(10000).optional().nullable(),
   assigneeId: z.string().uuid().optional().nullable(),
   priority: z.enum(["low", "normal", "high", "urgent"]).default("normal"),
@@ -305,6 +307,8 @@ const taskPatch = z.object({
   keyResultId: z.string().uuid().optional().nullable(),
   projectId: z.string().uuid().optional().nullable(),
   status: z.enum(["todo", "doing", "done"]).optional(),
+  estimate: z.number().min(0).max(1000).nullable().optional(),
+  niyyah: z.string().trim().max(300).nullable().optional(),
 });
 
 /** Reminder moment for a dated, timed task, in the assignee's own timezone. */
@@ -399,13 +403,67 @@ export async function toggleTask(id: string) {
   return { parentReady: p && p.status !== "done" && open === 0 ? { id: p.id, title: p.title } : null };
 }
 
+/** Starts a personal goal from a template: the objective and its key results, owned by you. */
+export async function createGoalFromTemplate(key: string, quarter: string) {
+  const me = await requireUser();
+  const { GOAL_TEMPLATES } = await import("./goal-templates");
+  const t = GOAL_TEMPLATES.find((x) => x.key === key);
+  if (!t) deny("That template doesn't exist");
+  z.string().regex(/^\d{4}-Q[1-4]$/).parse(quarter);
+  const [o] = await db.insert(objectives).values({ title: t!.title, quarter, ownerId: me.id, creatorId: me.id, scope: "personal", niyyah: t!.niyyah ?? null }).returning();
+  for (const k of t!.krs) {
+    await db.insert(keyResults).values({ objectiveId: o.id, title: k.title, ownerId: me.id, creatorId: me.id, metric: k.metric,
+      startValue: k.metric === "milestone" ? 0 : k.start ?? 0, targetValue: k.metric === "milestone" ? 1 : k.target ?? 1, currentValue: k.metric === "milestone" ? 0 : k.start ?? 0, unit: k.unit ?? null });
+  }
+  refresh();
+  return { id: o.id };
+}
+
+/** Calls colleagues to pray together: everyone with faith features on, at the same city, gets a ping. Once per prayer per day. */
+export async function callJamaah(input: { prayer: string; time: string; place: string }) {
+  const me = await requireUser();
+  const d = z.object({ prayer: z.string().min(2).max(20), time: z.string().min(3).max(20), place: z.string().trim().max(60) }).parse(input);
+  const key = `jamaah:${me.id}:${todayIn(me.timezone)}:${d.prayer}`;
+  const [seen] = await db.select({ id: schema.auditLog.id }).from(schema.auditLog).where(and(eq(schema.auditLog.action, "jamaah.called"), eq(schema.auditLog.target, key))).limit(1);
+  if (seen) deny(`You've already called ${d.prayer} jamaah today`);
+  const people = await db.select({ id: users.id, city: users.city }).from(users).where(and(eq(users.active, true), eq(users.faithMode, true)));
+  const near = people.filter((p) => p.id !== me.id && (!me.city || !p.city || p.city === me.city));
+  const text = `${me.name.split(" ")[0]} is calling ${d.prayer} jamaah at ${d.time}${d.place ? `, ${d.place}` : ""}. Join?`;
+  for (const p of near) await notify(p.id, me.id, text, "/");
+  await audit(me.id, "jamaah.called", key);
+  return { sent: near.length };
+}
+
+/** Starts a timer on a task. Only one runs at a time per person: starting one stops the others. */
+export async function startTimer(id: string) {
+  const me = await requireUser();
+  await taskFor(me, id);
+  const running = await db.select({ id: tasks.id }).from(tasks).where(and(sql`${tasks.timerStartedAt} is not null`, or(eq(tasks.assigneeId, me.id), and(isNull(tasks.assigneeId), eq(tasks.creatorId, me.id)))));
+  for (const r of running) if (r.id !== id) await stopTimer(r.id);
+  await db.update(tasks).set({ timerStartedAt: new Date(), status: sql`case when ${tasks.status} = 'todo' then 'doing'::task_status else ${tasks.status} end` }).where(eq(tasks.id, id));
+  refresh();
+}
+
+/** Stops the timer and adds the time to the task, rounded to the nearest 5 minutes (at least 5). */
+export async function stopTimer(id: string) {
+  const me = await requireUser();
+  const t = await taskFor(me, id);
+  if (!t.timerStartedAt) return { hours: t.hours };
+  const mins = Math.max(5, Math.round((Date.now() - t.timerStartedAt.getTime()) / 60000 / 5) * 5);
+  const next = Math.round((t.hours + mins / 60) * 100) / 100;
+  await db.update(tasks).set({ timerStartedAt: null, hours: next, updatedAt: new Date() }).where(eq(tasks.id, id));
+  await db.insert(schema.taskEvents).values({ taskId: id, actorId: me.id, field: "hours", fromValue: String(t.hours), toValue: String(next) });
+  refresh();
+  return { hours: next };
+}
+
 /** Adds time spent on a task (or sets the total). Anyone who can change the task can log time. */
 export async function logHours(id: string, input: { add?: number; total?: number }) {
   const me = await requireUser();
   const t = await taskFor(me, id);
   const add = input.add !== undefined ? z.number().min(-24).max(24).parse(input.add) : undefined;
   const total = input.total !== undefined ? z.number().min(0).max(10000).parse(input.total) : undefined;
-  const next = Math.max(0, Math.round(((total ?? t.hours + (add ?? 0))) * 4) / 4); // quarter-hour steps
+  const next = Math.max(0, Math.round(((total ?? t.hours + (add ?? 0))) * 12) / 12); // five-minute steps
   if (next === t.hours) return { hours: next };
   await db.update(tasks).set({ hours: next, updatedAt: new Date() }).where(eq(tasks.id, id));
   await db.insert(schema.taskEvents).values({ taskId: id, actorId: me.id, field: "hours", fromValue: String(t.hours), toValue: String(next) });
@@ -711,22 +769,22 @@ export async function closeDay(input: { wentWell?: string; improve?: string; gra
 
 /* ---------------- OKRs ---------------- */
 
-export async function createObjective(input: { title: string; description?: string; quarter: string; ownerId?: string; parentId?: string | null; scope?: "team" | "personal" }) {
+export async function createObjective(input: { title: string; description?: string; quarter: string; ownerId?: string; parentId?: string | null; scope?: "team" | "personal"; niyyah?: string }) {
   const me = await requireUser();
-  const d = z.object({ title: z.string().trim().min(1).max(300), description: z.string().max(5000).optional(), quarter: z.string().regex(/^\d{4}-Q[1-4]$/), ownerId: z.string().uuid().optional(), parentId: z.string().uuid().nullable().optional(), scope: z.enum(["team", "personal"]).default("team") }).parse(input);
+  const d = z.object({ title: z.string().trim().min(1).max(300), description: z.string().max(5000).optional(), quarter: z.string().regex(/^\d{4}-Q[1-4]$/), ownerId: z.string().uuid().optional(), parentId: z.string().uuid().nullable().optional(), scope: z.enum(["team", "personal"]).default("team"), niyyah: z.string().trim().max(300).optional() }).parse(input);
   // a personal goal belongs to whoever makes it; only an admin can set one up for someone else
   const ownerId = d.scope === "personal" ? me.id : d.ownerId ?? me.id; // personal goals are always your own
-  const [o] = await db.insert(objectives).values({ title: d.title, description: d.description?.trim() || null, quarter: d.quarter, ownerId, creatorId: me.id, parentId: d.scope === "personal" ? null : d.parentId ?? null, scope: d.scope }).returning();
+  const [o] = await db.insert(objectives).values({ title: d.title, description: d.description?.trim() || null, quarter: d.quarter, ownerId, creatorId: me.id, niyyah: d.niyyah || null, parentId: d.scope === "personal" ? null : d.parentId ?? null, scope: d.scope }).returning();
   refresh();
   return { id: o.id };
 }
 
-export async function updateObjective(id: string, patch: { title?: string; description?: string | null; ownerId?: string; archived?: boolean; parentId?: string | null }) {
+export async function updateObjective(id: string, patch: { title?: string; description?: string | null; ownerId?: string; archived?: boolean; parentId?: string | null; niyyah?: string | null }) {
   const me = await requireUser();
   const [o] = await db.select().from(objectives).where(eq(objectives.id, id));
   if (!o) return;
   if (!canEditObjective(me, o)) deny("Only this objective's owner or the person who created it can change it");
-  const d = z.object({ title: z.string().trim().min(1).max(300).optional(), description: z.string().max(5000).nullable().optional(), ownerId: z.string().uuid().optional(), archived: z.boolean().optional(), parentId: z.string().uuid().nullable().optional() }).parse(patch);
+  const d = z.object({ title: z.string().trim().min(1).max(300).optional(), description: z.string().max(5000).nullable().optional(), ownerId: z.string().uuid().optional(), archived: z.boolean().optional(), parentId: z.string().uuid().nullable().optional(), niyyah: z.string().trim().max(300).nullable().optional() }).parse(patch);
   if (d.parentId === id) deny("An objective can't support itself");
   if (o.scope === "personal" && d.parentId) deny("Personal goals stand on their own");
   await db.update(objectives).set(d).where(eq(objectives.id, id));
@@ -746,7 +804,8 @@ const krInput = z.object({
   objectiveId: z.string().uuid(),
   title: z.string().trim().min(1),
   ownerId: z.string().uuid().optional(),
-  metric: z.enum(["number", "percent", "currency", "tasks"]),
+  metric: z.enum(["number", "percent", "currency", "tasks", "milestone"]),
+  weight: z.coerce.number().min(0.25).max(5).default(1),
   startValue: z.coerce.number().default(0),
   targetValue: z.coerce.number().default(100),
   unit: z.string().optional().nullable(),
@@ -763,7 +822,7 @@ export async function createKeyResult(input: z.input<typeof krInput>) {
   refresh();
 }
 
-export async function updateKeyResult(id: string, patch: { title?: string; ownerId?: string; startValue?: number; targetValue?: number; unit?: string | null }) {
+export async function updateKeyResult(id: string, patch: { title?: string; ownerId?: string; startValue?: number; targetValue?: number; unit?: string | null; weight?: number; metric?: "number" | "percent" | "currency" | "tasks" | "milestone" }) {
   await krFor(await requireUser(), id);
   if (patch.title !== undefined && !patch.title.trim()) throw new Error("A key result needs a title");
   await db.update(keyResults).set({ ...patch, title: patch.title?.trim() }).where(eq(keyResults.id, id));

@@ -9,6 +9,7 @@ import { requireUser } from "@/lib/auth";
 import { getTeam } from "@/lib/queries";
 import { addDays, todayIn, weekday } from "@/lib/time";
 import { PageHeader } from "@/components/page-header";
+import { hijri, holyDay } from "@/lib/faith";
 import { CalendarGrid, type CalItem } from "@/components/calendar-grid";
 
 export const metadata = { title: "Calendar" };
@@ -54,7 +55,9 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           <Link href={`/calendar?m=${next}&who=${who}`} className="btn btn-line h-8 w-8 px-0" aria-label="Next month"><ChevronRight size={16} /></Link>
         </>} />
       <h2 className="mb-3 text-[20px]">{label}</h2>
-      <CalendarGrid days={days} month={month} today={today} items={items} />
+      <CalendarGrid days={days} month={month} today={today} items={items}
+        islamic={me.faithMode ? Object.fromEntries(days.map((d) => { const h = hijri(d); return [d, { h: h.d === 1 ? `1 ${h.month}` : String(h.d), day: holyDay(d) ?? undefined }]; })) : undefined} />
+      {me.faithMode && <p className="mt-3 text-[13px] text-ink-3">Hijri dates follow the Umm al-Qura calendar; local moon sighting can differ by a day.</p>}
     </div>
   );
 }

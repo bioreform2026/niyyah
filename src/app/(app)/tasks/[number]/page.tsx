@@ -4,6 +4,8 @@ import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { FolderKanban, MessagesSquare, Target } from "lucide-react";
 import { db, schema } from "@/db";
 import { canEditTask, taskEditors } from "@/lib/perm";
+import { TimeBar } from "@/components/time-bar";
+import { NiyyahLine } from "@/components/niyyah-line";
 import { requireUser } from "@/lib/auth";
 import { getComments, getKrOptions, getProjects, getTeam } from "@/lib/queries";
 import { blockLabel, dueLabel, prettyDate, todayIn } from "@/lib/time";
@@ -74,6 +76,8 @@ export default async function TaskPage({ params }: { params: Promise<{ number: s
       <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[1fr_300px]">
         <div className="min-w-0">
           <TaskHeader t={t} canDelete={canEdit} canEdit={canEdit} />
+          <NiyyahLine id={t.id} value={t.niyyah} canEdit={canEdit} faith={me.faithMode} />
+          <TimeBar id={t.id} hours={t.hours} estimate={t.estimate} startedAt={t.timerStartedAt?.toISOString() ?? null} subHours={subs.reduce((a, x) => a + x.hours, 0)} canEdit={canEdit} />
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {project && <Link href={`/projects/${project.id}`} className="chip h-8"><FolderKanban size={13} />{project.name}</Link>}
             {kr && <Link href={`/goals?q=${kr.quarter}#kr-${kr.id}`} className="chip h-8"><Target size={13} />{kr.title}</Link>}

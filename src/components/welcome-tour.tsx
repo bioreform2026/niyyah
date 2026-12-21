@@ -30,7 +30,7 @@ export function WelcomeTour({ faith, name }: { faith: boolean; name: string }) {
   const first = name.split(" ")[0];
 
   const slides: Slide[] = [
-    { scene: "welcome", title: `${faith ? "Assalamu alaikum" : "Welcome"}, ${first}`, text: "Niyyah keeps the team's day, work and goals in one calm place. Five things to know, about a minute." },
+    { scene: "welcome", title: `${faith ? "Assalamu alaikum" : "Welcome"}, ${first}`, text: "Niyyah keeps the team's day, work and goals in one calm place. Six things to know, about a minute." },
     { scene: "day", title: faith ? "Your day, shaped around salah" : "Your day, in five parts", text: faith ? "Today shows what's due in the part of the day it belongs: after Fajr, after Dhuhr, and so on. The arc shows where you are right now." : "Today shows what's due in the part of the day it belongs: morning, midday, afternoon, evening, night." },
     {
       scene: "tasks", title: "Add anything in one line", text: "Tap + or press C, then write it the way you'd say it. Niyyah picks out the date, time, person and priority.",
@@ -43,7 +43,8 @@ export function WelcomeTour({ faith, name }: { faith: boolean; name: string }) {
         </div>
       ),
     },
-    { scene: "goals", title: "Goals that fill up as you work", text: "Link a task to a key result. As it and its sub-tasks get done, the rings on Today and the Goals map fill on their own." },
+    { scene: "day", title: faith ? "Begin with your niyyah" : "Start with why", text: faith ? "Give any task or goal one line of intention. Focus mode then shows one task at a time, opens with Bismillah, and fills a tasbih as you finish. Start a timer on a task to track the time it takes." : "Give any task or goal one line on why it matters. Focus mode shows one task at a time. Start a timer on a task to track the time it takes." },
+    { scene: "goals", title: "Goals that fill up as you work", text: "Link a task to a key result. As it and its sub-tasks get done, progress on Today and on Goals fills on their own. Log time on any task and it adds up on the goal too." },
     {
       scene: "requests", title: "Ask, don't chase", text: "Use “Ask for update” instead of WhatsApp follow-ups. And Ask Niyyah answers questions about your work, or turns “do this, this and this” into tasks.",
       demo: <p className="mx-auto mt-4 inline-flex items-center gap-2 rounded-md bg-ink px-3.5 py-2 font-medium text-on-forest"><AskMark size={18} /> Press A anywhere to ask</p>,

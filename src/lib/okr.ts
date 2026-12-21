@@ -12,6 +12,7 @@ export function krProgress(kr: KeyResult, tally?: TaskTally) {
 }
 
 export function fmtMetric(kr: Pick<KeyResult, "metric" | "unit">, v: number) {
+  if (kr.metric === "milestone") return v >= 1 ? "Done" : "Not yet";
   const n = Number.isInteger(v) ? v.toLocaleString("en-IN") : v.toLocaleString("en-IN", { maximumFractionDigits: 1 });
   if (kr.metric === "percent") return `${n}%`;
   if (kr.metric === "currency") return `${kr.unit || "₹"}${n}`;
@@ -23,6 +24,15 @@ export function quarterElapsed(quarter: string, now = new Date()) {
   const [y, q] = quarter.split("-Q").map(Number);
   const start = Date.UTC(y, (q - 1) * 3, 1);
   const end = Date.UTC(y, q * 3, 1);
+  return Math.max(0, Math.min(1, (now.getTime() - start) / (end - start)));
+}
+
+/** Where a key result should be by now: counted from when it was added, if that was after the quarter began. */
+export function expectedFor(quarter: string, createdAt?: Date | null, now = new Date()) {
+  const [y, q] = quarter.split("-Q").map(Number);
+  const start = Math.max(Date.UTC(y, (q - 1) * 3, 1), createdAt?.getTime() ?? 0);
+  const end = Date.UTC(y, q * 3, 1);
+  if (start >= end) return 0;
   return Math.max(0, Math.min(1, (now.getTime() - start) / (end - start)));
 }
 

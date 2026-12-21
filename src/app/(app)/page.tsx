@@ -7,8 +7,10 @@ import { db, schema } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { parentTitles, checklistCounts, dayStreak, getKrOptions, getTeam, getToday, salahStreak, taskTallies } from "@/lib/queries";
 import { addDays, dueLabel, zoned, currentBlockId, dayBlocks, fmtTime, prettyDate, quarterOf, salahTimes, todayIn, weekday } from "@/lib/time";
-import { krProgress, quarterElapsed, health } from "@/lib/okr";
+import { expectedFor, krProgress, quarterElapsed, health } from "@/lib/okr";
 import { DayStrip } from "@/components/day-strip";
+import { JamaahCall } from "@/components/jamaah-call";
+import { holyDay, hijri as hijriOf, reminderFor } from "@/lib/faith";
 import { Focus } from "lucide-react";
 import { SalahTracker } from "@/components/salah";
 import { SortableTasks } from "@/components/sortable-tasks";
@@ -59,6 +61,7 @@ export default async function TodayPage() {
     overdue: !!t.dueDate && t.dueDate < today,
     assignee: byId.get(t.creatorId), showAssignee: t.creatorId !== me.id, repeat: !!t.routineId, checklist: steps.get(t.id),
     meta: t.parentId && parents.get(t.parentId) ? `in ${parents.get(t.parentId)}` : null,
+    hours: t.hours, timing: !!t.timerStartedAt,
   });
   const open = d.myTasks.filter((t) => t.status !== "done");
   const doneToday = d.myTasks.filter((t) => t.status === "done");
@@ -97,6 +100,13 @@ export default async function TodayPage() {
   const left = minsLeft === null ? "" : minsLeft < 60 ? `${minsLeft} min` : `${Math.floor(minsLeft / 60)}h${minsLeft % 60 ? ` ${minsLeft % 60}m` : ""}`;
   const lateRows = open.filter((t) => t.dueDate && t.dueDate < today && !t.routineId);
   const setupDone = setup.every((x) => x.done);
+  const holy = me.faithMode ? holyDay(today) : null;
+  const ramadan = me.faithMode && hijriOf(today).m === 9;
+  const remind = reminderFor(today);
+  const dhuhr = blocks.find((b) => b.id === "dhuhr");
+  // the next prayer that hasn't started yet, for calling jamaah (15 minutes after its time)
+  const upcoming = blocks.find((b) => b.start > now) ?? blocks[curIdx];
+  const jamaahAt = fmtTime(new Date(upcoming.start.getTime() + 15 * 60_000), me.timezone);
 
   const AnytimeGroup = () => (
     <Group id="block-anytime" title="Anytime today" note={`${anytime.length} open`}>
@@ -119,6 +129,8 @@ export default async function TodayPage() {
               {nextBlock ? <>{nextBlock.label} at {fmtTime(nextBlock.start, me.timezone)} <span className="text-ink-3">·</span> <span className="font-semibold text-ink">{left} left</span></> : "The day's last stretch"}
               {isFriday && me.faithMode && <> <span className="text-ink-3">·</span> Jumu'ah Mubarak</>}
             </p>
+            {ramadan && times && <p className="mt-1.5 text-[15px] text-ink-2"><span className="font-semibold text-sky-deep">{holy?.label}</span> · Suhoor ends {fmtTime(times.fajr, me.timezone)} · Iftar {fmtTime(times.maghrib, me.timezone)}{holy?.note ? ` · ${holy.note}` : ""}</p>}
+            {!ramadan && holy && <p className="mt-1.5 text-[15px] text-ink-2"><span className="font-semibold text-sky-deep">{holy.label}</span>{holy.note ? ` · ${holy.note}` : ""}</p>}
           </div>
           <div className="flex items-end gap-6">
             <div aria-label={`${doneToday.length} of ${dayTotal} done today`}>
@@ -182,11 +194,29 @@ export default async function TodayPage() {
         </section>
 
         <aside className="space-y-10">
+          {me.faithMode && (
+            <figure className="rounded-[16px] bg-surface-2 px-5 py-5">
+              <p className="mb-3 text-[13px] font-medium text-ink-3">Today's reminder</p>
+              {remind.ar && <p className="font-arabic text-[24px] leading-[40px] text-ink" lang="ar" dir="rtl">{remind.ar}</p>}
+              <blockquote className="mt-1 text-[16px] leading-6">{remind.en}</blockquote>
+              <figcaption className="mt-2 text-[13px] text-ink-3">{remind.ref}</figcaption>
+            </figure>
+          )}
+          {me.faithMode && isFriday && dhuhr && (
+            <section className="rounded-[16px] border border-line px-5 py-4">
+              <p className="text-[17px] font-semibold">Jumu'ah at {fmtTime(dhuhr.start, me.timezone)}</p>
+              <p className="mt-1 text-ink-2">Wrap up by {fmtTime(new Date(dhuhr.start.getTime() - 30 * 60_000), me.timezone)}. Reminders wait until after the khutbah.</p>
+              <ul className="mt-3 space-y-1.5 text-[15px] text-ink-2">
+                <li>· Ghusl and your best clothes</li><li>· Read Surah al-Kahf</li><li>· Send salawat on the Prophet ﷺ</li><li>· Make du'a in the last hour before Maghrib</li>
+              </ul>
+            </section>
+          )}
           {setupDone ? <PushNudge /> : <GettingStarted steps={setup} />}
           {me.faithMode && times && (
             <SalahTracker date={today} logs={todayLogs} yesterday={yesterday} yesterdayLogs={yesterdayLogs} streak={salahStreak(d.salah, today)} week={week}
               prayers={blocks.map((b) => ({ id: b.id, label: b.label === "Jumu'ah" ? "Jumu'ah" : b.label, time: fmtTime(b.start, me.timezone), started: now >= b.start }))} />
           )}
+          {me.faithMode && times && <div className="-mt-6"><JamaahCall prayer={upcoming.label} time={jamaahAt} /></div>}
 
           <Card title="Needs you" count={d.waitingOnMe.length} href="/requests">
             {d.waitingOnMe.length ? d.waitingOnMe.map((r) => (
@@ -219,7 +249,7 @@ export default async function TodayPage() {
                   <p className="flex items-center gap-1.5 px-2 pb-1 text-[13px] font-medium text-ink-3">{personal ? <><Lock size={12} /> Personal, only you see these</> : "For the team"}</p>
                   {list.map(({ kr, obj }) => {
                     const p = krProgress(kr, tallies.get(kr.id));
-                    const h = health(p, expected, kr.confidence);
+                    const h = health(p, expectedFor(quarter, kr.createdAt), kr.confidence);
                     return (
                       <Link key={kr.id} href={`/goals?view=${personal ? "mine" : "team"}#kr-${kr.id}`} className="flex items-center gap-3 rounded-md px-2 py-2 hover:bg-line-2">
                         <ProgressRing value={p} size={38} stroke={4} tone={h === "risk" ? "var(--color-urgent)" : h === "watch" ? "var(--color-high)" : undefined} />

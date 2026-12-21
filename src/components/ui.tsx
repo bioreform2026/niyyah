@@ -198,3 +198,6 @@ export function AskMark({ size = 16, className }: { size?: number; className?: s
     </svg>
   );
 }
+
+/** Whether this person has salah features on, for small words like Bismillah and Alhamdulillah. */
+export const isFaith = () => typeof document !== "undefined" && document.documentElement.dataset.faith === "1";

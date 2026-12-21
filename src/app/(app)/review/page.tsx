@@ -9,7 +9,7 @@ import { db, schema } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { getTeam, taskTallies } from "@/lib/queries";
 import { addDays, prettyDate, quarterOf, todayIn, weekday, zoned } from "@/lib/time";
-import { health, krProgress, quarterElapsed } from "@/lib/okr";
+import { expectedFor, health, krProgress, quarterElapsed } from "@/lib/okr";
 import { Avatar, Empty, ProgressBar } from "@/components/ui";
 import { CheckIn } from "@/components/okr-client";
 
@@ -122,7 +122,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
               <div>
                 {stale.map(({ kr, obj }) => {
                   const p = krProgress(kr, tallies.get(kr.id));
-                  const h = health(p, expected, kr.confidence);
+                  const h = health(p, expectedFor(quarter, kr.createdAt), kr.confidence);
                   const owner = team.find((u) => u.id === kr.ownerId);
                   const at = lastAt.get(kr.id);
                   return (

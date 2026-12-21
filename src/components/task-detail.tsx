@@ -1,4 +1,5 @@
 "use client";
+import { Explain } from "./guide";
 
 import { useEffect, useState, useTransition } from "react";
 import clsx from "clsx";
@@ -65,7 +66,7 @@ export function TaskProps({ t: server, ownerName, subHours = 0, team, krs, proje
         </div>
         {t.dueTime && t.status !== "done" && <p className="mt-1 text-[12px] text-ink-3">You'll get a reminder at this time on your phone and in open browser tabs.</p>}
       </Prop>
-      <Prop label="Part of day">
+      <Prop label={<Explain term="block">Part of day</Explain>}>
         <select className="field h-9 py-0" value={t.block ?? ""} onChange={(e) => save({ block: (e.target.value || null) as Prayer | null })}>
           <option value="">Anytime</option>
           {blocks.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -88,7 +89,6 @@ export function TaskProps({ t: server, ownerName, subHours = 0, team, krs, proje
           {krs.map((k) => <option key={k.id} value={k.id}>{k.quarter} · {k.title}</option>)}
         </select>
       </Prop>
-      <TimeSpent id={t.id} hours={t.hours ?? 0} subHours={subHours} />
     </fieldset>
       {assignee && assignee.id !== meId && (
         <button className="btn btn-line mt-4 w-full justify-center" onClick={() => compose({ kind: "request", defaults: { reqType: "update", toId: assignee.id, taskId: t.id, keyResultId: t.keyResultId ?? "", title: `Update on BR-${t.number}: ${t.title}` } })}>
@@ -99,44 +99,9 @@ export function TaskProps({ t: server, ownerName, subHours = 0, team, krs, proje
   );
 }
 
-function Prop({ label, children }: { label: string; children: React.ReactNode }) {
+function Prop({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {
   return <label className="block"><span className="mb-1 block text-[13px] text-ink-3">{label}</span>{children}</label>;
 }
 
 
 
-/** Time spent: one number, three quick buttons, and the total can be typed over if it's off. */
-function TimeSpent({ id, hours: server, subHours }: { id: string; hours: number; subHours: number }) {
-  const [h, setH] = useState(server);
-  useEffect(() => setH(server), [server]);
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState("");
-  const [, start] = useTransition();
-  const add = (x: number) => { setH((v) => Math.max(0, v + x)); start(async () => { const r = await logHours(id, { add: x }); setH(r.hours); }); };
-  const setTotal = () => {
-    setEditing(false);
-    const n = Number(draft.replace(",", "."));
-    if (!Number.isFinite(n) || n < 0) return;
-    setH(n); start(async () => { const r = await logHours(id, { total: n }); setH(r.hours); });
-  };
-  return (
-    <div>
-      <span className="mb-1 block text-[13px] text-ink-3">Time spent</span>
-      <div className="flex items-center gap-2">
-        {editing ? (
-          <input autoFocus inputMode="decimal" className="field h-9 w-20 py-0" value={draft} aria-label="Total hours"
-            onChange={(e) => setDraft(e.target.value)} onBlur={setTotal} onKeyDown={(e) => { if (e.key === "Enter") setTotal(); if (e.key === "Escape") setEditing(false); }} />
-        ) : (
-          <button type="button" title="Click to type the total in hours" onClick={() => { setDraft(String(h)); setEditing(true); }}
-            className="h-9 min-w-16 rounded-md px-2 text-left text-[17px] font-semibold tabular-nums hover:bg-line-2">{fmtHours(h)}</button>
-        )}
-        <div className="ml-auto flex gap-1">
-          {([[0.25, "+15m"], [0.5, "+30m"], [1, "+1h"]] as const).map(([x, l]) => (
-            <button key={l} type="button" className="btn btn-line h-8 px-2 text-[13px]" onClick={() => add(x)}>{l}</button>
-          ))}
-        </div>
-      </div>
-      {subHours > 0 && <p className="mt-1 text-[13px] text-ink-3">Plus {fmtHours(subHours)} in sub-tasks, {fmtHours(h + subHours)} in all</p>}
-    </div>
-  );
-}

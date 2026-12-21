@@ -22,13 +22,19 @@ export async function nudgesFor(u: User, days = 7): Promise<Nudge[]> {
     .where(and(eq(schema.tasks.assigneeId, u.id), ne(schema.tasks.status, "done"), or(isNull(schema.tasks.dueDate), lte(schema.tasks.dueDate, addDays(today, days)))));
 
   const out: Nudge[] = [];
+  // the minutes right after each adhan are for salah: reminders that would land then wait until it's over
+  // (Jumu'ah gets longer, for the khutbah)
+  const salahWindows = u.faithMode ? Array.from({ length: days + 1 }, (_, i) => dayBlocks(u, addDays(today, i))).flat()
+    .map((b) => ({ label: b.label, from: b.start.getTime(), to: b.start.getTime() + (b.label === "Jumu'ah" ? 60 : 20) * 60_000 })) : [];
   // 1. tasks with a time
   for (const t of open) {
     if (!t.remindAt || t.remindAt < new Date(now.getTime() - 60_000) || t.remindAt > until) continue;
+    const w = salahWindows.find((x) => t.remindAt!.getTime() >= x.from && t.remindAt!.getTime() < x.to);
+    if (w) t.remindAt = new Date(w.to);
     const dueAt = t.dueDate && t.dueTime ? zoned(t.dueDate, t.dueTime, u.timezone) : null;
     const due = dueAt && Math.abs(dueAt.getTime() - t.remindAt.getTime()) < 60_000 ? "now" : dueAt && dueAt > t.remindAt ? `at ${dueLabel(t.dueDate, t.dueTime, todayIn(u.timezone, t.remindAt))}` : dueLabel(t.dueDate, t.dueTime, todayIn(u.timezone, t.remindAt));
     out.push({ id: id31(t.id + t.remindAt.toISOString()), at: t.remindAt.toISOString(), kind: "task", url: `/tasks/${t.number}`,
-      title: t.title, body: t.priority === "urgent" || t.priority === "high" ? `${t.priority === "urgent" ? "Urgent" : "High priority"} · due ${due}` : `Due ${due}` });
+      title: t.title, body: (t.priority === "urgent" || t.priority === "high" ? `${t.priority === "urgent" ? "Urgent" : "High priority"} · due ${due}` : `Due ${due}`) + (w ? ` · held until after ${w.label}` : "") });
   }
   // 2. per day: morning plan, after-prayer (or part-of-day) batches, evening close
   for (let i = 0; i < days; i++) {

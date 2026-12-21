@@ -79,8 +79,9 @@ function usePeriod(list: NextPrayer) {
 
 const inText = (m: number) => (m < 60 ? `in ${m} min` : `in ${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ""}`);
 
-export function AppShell({ me, team, krs, projects, counts, prayers, children }: {
+export function AppShell({ me, team, krs, projects, counts, prayers, timer, children }: {
   me: Me; team: Member[]; krs: KrOption[]; projects: ProjectOption[]; counts: { inbox: number; requests: number }; prayers: NextPrayer; tz: string; children: React.ReactNode;
+  timer: { id: string; number: number; title: string; startedAt: string } | null;
 }) {
   const path = usePathname();
   const router = useRouter();
@@ -88,6 +89,7 @@ export function AppShell({ me, team, krs, projects, counts, prayers, children }:
   const [drawer, setDrawer] = useState(false);
   const next = useNextPrayer(me.faithMode ? prayers : []);
   usePeriod(prayers);
+  useEffect(() => { document.documentElement.dataset.faith = me.faithMode ? "1" : "0"; }, [me.faithMode]);
 
   useEffect(() => setDrawer(false), [path]);
 
@@ -193,6 +195,7 @@ export function AppShell({ me, team, krs, projects, counts, prayers, children }:
             <Search size={15} className="flex-none" /><span className="flex-1 truncate text-left"><span className="md:hidden">Search</span><span className="hidden md:inline">Search tasks, pages, requests</span></span><kbd className="hidden sm:inline-grid">⌘K</kbd>
           </button>
         </div>
+        {timer && <RunningTimer t={timer} />}
         <button onClick={() => askNiyyah()} className="btn btn-quiet h-10 flex-none gap-2 px-2.5 md:px-3" aria-label="Ask Niyyah" title="Ask Niyyah (A)"><AskMark size={18} /><span className="hidden font-medium text-ink lg:inline">Ask Niyyah</span></button>
         <div className="hidden md:block"><Menu label="Create" trigger={({ toggle, open }) => (
           <div className="flex">
@@ -349,5 +352,27 @@ function Palette({ open, onClose }: { open: boolean; onClose: () => void }) {
         </Command.List>
       </Command>
     </Modal>
+  );
+}
+
+/** A timer that's running follows you across the app, so it's never forgotten. */
+function RunningTimer({ t }: { t: { id: string; number: number; title: string; startedAt: string } }) {
+  const [now, setNow] = useState(() => Date.now());
+  const router = useRouter();
+  useEffect(() => { const i = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(i); }, []);
+  const s = Math.max(0, Math.floor((now - new Date(t.startedAt).getTime()) / 1000));
+  const txt = `${Math.floor(s / 3600) ? `${Math.floor(s / 3600)}:` : ""}${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  return (
+    <div className="flex h-10 flex-none items-center gap-1 rounded-full bg-surface-2 pl-3 pr-1">
+      <Link href={`/tasks/${t.number}`} className="flex min-w-0 items-center gap-2" title={`Timing: ${t.title}`}>
+        <span className="h-2 w-2 flex-none animate-pulse rounded-full bg-sky-deep" />
+        <span className="font-semibold tabular-nums">{txt}</span>
+        <span className="hidden max-w-40 truncate text-ink-2 xl:inline">{t.title}</span>
+      </Link>
+      <button className="grid h-8 w-8 place-items-center rounded-full hover:bg-surface-3" aria-label="Stop timer" title="Stop timer"
+        onClick={async () => { const { stopTimer } = await import("@/lib/actions"); await stopTimer(t.id); router.refresh(); }}>
+        <span className="h-2.5 w-2.5 rounded-[2px] bg-ink" />
+      </button>
+    </div>
   );
 }

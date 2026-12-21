@@ -9,7 +9,7 @@ export const taskStatusEnum = pgEnum("task_status", ["todo", "doing", "done"]);
 export const priorityEnum = pgEnum("priority", ["low", "normal", "high", "urgent"]);
 export const requestTypeEnum = pgEnum("request_type", ["ticket", "update"]);
 export const requestStatusEnum = pgEnum("request_status", ["open", "answered", "closed"]);
-export const metricEnum = pgEnum("metric", ["number", "percent", "currency", "tasks"]);
+export const metricEnum = pgEnum("metric", ["number", "percent", "currency", "tasks", "milestone"]);
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -82,6 +82,7 @@ export const objectives = pgTable("objectives", {
   ownerId: uuid("owner_id").notNull().references(() => users.id),
   /** who set it up; they keep the right to edit it after handing it to an owner */
   creatorId: uuid("creator_id").references(() => users.id),
+  niyyah: text("niyyah"),
   /** team: everyone sees it and it counts toward the team. personal: one person's own, counted only for them. */
   scope: text("scope").notNull().default("team"),
   archived: boolean("archived").notNull().default(false),
@@ -146,6 +147,12 @@ export const tasks = pgTable("tasks", {
   hours: doublePrecision("hours").notNull().default(0),
   /** where the owner dragged it in their own lists; empty until they do */
   rank: doublePrecision("rank"),
+  /** how long the doer thinks it will take, in hours */
+  estimate: doublePrecision("estimate"),
+  /** set while a timer runs; stopping it adds the time to hours */
+  timerStartedAt: timestamp("timer_started_at", { withTimezone: true }),
+  /** the intention behind the work, in the doer's own words */
+  niyyah: text("niyyah"),
   priority: priorityEnum("priority").notNull().default("normal"),
   assigneeId: uuid("assignee_id").references(() => users.id),
   creatorId: uuid("creator_id").notNull().references(() => users.id),

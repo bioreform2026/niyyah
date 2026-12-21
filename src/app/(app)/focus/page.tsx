@@ -23,7 +23,7 @@ export default async function FocusPage() {
       period={me.faithMode ? `After ${blocks[i].label}` : blocks[i].label}
       until={next ? { label: next.label, at: next.start.toISOString(), time: fmtTime(next.start, me.timezone) } : null}
       faith={me.faithMode}
-      queue={queue.map((t) => ({ id: t.id, number: t.number, title: t.title, note: t.description ? t.description.replace(/<[^>]+>/g, " ").slice(0, 160) : null, late: !!t.dueDate && t.dueDate < d.today, block: t.block }))}
+      queue={queue.map((t) => ({ id: t.id, number: t.number, title: t.title, note: t.description ? t.description.replace(/<[^>]+>/g, " ").slice(0, 160) : null, late: !!t.dueDate && t.dueDate < d.today, block: t.block, niyyah: t.niyyah }))}
       doneToday={done} totalToday={done + open.length} />
   );
 }

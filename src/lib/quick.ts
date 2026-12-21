@@ -7,7 +7,7 @@
 
 export type Prayer = "fajr" | "dhuhr" | "asr" | "maghrib" | "isha";
 export type Repeat = "none" | "daily" | "monsat" | "weekly" | "monthly";
-export type Kind = "assignee" | "priority" | "project" | "date" | "time" | "block" | "repeat" | "remind";
+export type Kind = "assignee" | "priority" | "project" | "date" | "time" | "block" | "repeat" | "remind" | "estimate";
 
 export type QuickPerson = { id: string; name: string; email: string };
 export type QuickProject = { id: string; name: string };
@@ -22,6 +22,7 @@ export type Parsed = {
   block?: Prayer;
   repeat?: Repeat;
   remindBefore?: number; // minutes before the due time
+  estimate?: number; // expected hours
   found: { kind: Kind; text: string; label: string }[];
 };
 
@@ -132,6 +133,15 @@ export function parseQuick(input: string, ctx: Ctx): Parsed {
     out.repeat = "weekly";
     out.dueDate ??= nextWeekday(ctx.today, d);
     return `Every ${DAYS[d][0].toUpperCase()}${DAYS[d].slice(1)}`;
+  });
+
+  // expected time: "~2h", "~45m", "~1h30m", "takes 2h"
+  take(/\s(?:~|takes\s+)(\d{1,3}(?:\.\d+)?)\s*(h|hr|hrs|hours?|m|min|mins|minutes)(?:\s*(\d{1,2})\s*m(?:in)?s?)?(?=\s)/i, "estimate", (m) => {
+    const h = /^h/i.test(m[2]) ? Number(m[1]) + Number(m[3] ?? 0) / 60 : Number(m[1]) / 60;
+    if (!h || h > 200) return null;
+    out.estimate = Math.round(h * 100) / 100;
+    const mins = Math.round(h * 60);
+    return `Takes ${mins < 60 ? `${mins}m` : `${Math.floor(mins / 60)}h${mins % 60 ? ` ${mins % 60}m` : ""}`}`;
   });
 
   // reminder offset: "remind 30m before", "remind me 1h before"
