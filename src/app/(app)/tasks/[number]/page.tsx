@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { FolderKanban, MessagesSquare, Target } from "lucide-react";
 import { db, schema } from "@/db";
+import { canEditTask, taskOwner } from "@/lib/perm";
 import { requireUser } from "@/lib/auth";
 import { getComments, getKrOptions, getProjects, getTeam } from "@/lib/queries";
 import { blockLabel, dueLabel, prettyDate, todayIn } from "@/lib/time";
@@ -41,9 +42,7 @@ export default async function TaskPage({ params }: { params: Promise<{ number: s
   const creator = byId.get(t.creatorId);
   const kr = krs.find((k) => k.id === t.keyResultId);
   const project = projects.find((p) => p.id === t.projectId);
-  let lead: string | undefined;
-  if (t.projectId) [{ lead }] = await db.select({ lead: schema.projects.leadId }).from(schema.projects).where(eq(schema.projects.id, t.projectId));
-  const canEdit = me.role === "admin" || t.creatorId === me.id || t.assigneeId === me.id || lead === me.id;
+  const canEdit = canEditTask(me, t);
   const active = team.filter((u) => u.active);
 
   // turn stored values into words people recognise
@@ -74,7 +73,7 @@ export default async function TaskPage({ params }: { params: Promise<{ number: s
       </nav>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[1fr_300px]">
         <div className="min-w-0">
-          <TaskHeader t={t} canDelete={t.creatorId === me.id || me.role === "admin"} canEdit={canEdit} />
+          <TaskHeader t={t} canDelete={canEdit} canEdit={canEdit} />
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <Lozenge tone={t.status === "done" ? "success" : t.status === "doing" ? "inprogress" : "default"}>{STATUS[t.status]}</Lozenge>
             {project && <Link href={`/projects/${project.id}`} className="flex items-center gap-1 rounded-sm bg-line-2 px-1.5 text-[13px] leading-6 text-ink-2 hover:text-forest"><FolderKanban size={13} />{project.name}</Link>}
@@ -84,7 +83,7 @@ export default async function TaskPage({ params }: { params: Promise<{ number: s
             <Subtasks parentId={t.id} parentDone={t.status === "done"} today={today} canEdit={canEdit}
               team={active.map((u) => ({ id: u.id, name: u.name, email: u.email, color: u.color }))}
               checklist={{ done: items.filter((i) => i.done).length, total: items.length }}
-              items={subs.map((s) => ({ id: s.id, taskId: s.id, number: s.number, title: s.title, done: s.status === "done", assigneeId: s.assigneeId, dueLabel: dueLabel(s.dueDate, s.dueTime, today), overdue: !!s.dueDate && s.dueDate < today }))} />
+              items={subs.map((s) => ({ id: s.id, taskId: s.id, number: s.number, title: s.title, done: s.status === "done", assigneeId: s.assigneeId, dueLabel: dueLabel(s.dueDate, s.dueTime, today), overdue: !!s.dueDate && s.dueDate < today, mine: canEditTask(me, s) }))} />
           )}
           <Checklist taskId={t.id} items={items.map((i) => ({ id: i.id, text: i.text, done: i.done }))} canEdit={canEdit} />
           <Attachments parentType="task" parentId={t.id} canUpload={canEdit}
@@ -108,7 +107,7 @@ export default async function TaskPage({ params }: { params: Promise<{ number: s
           </div>
         </div>
         <aside className="lg:sticky lg:top-16 lg:self-start">
-          <TaskProps t={t} subHours={subs.reduce((a, x) => a + x.hours, 0)} team={active} krs={krs} projects={projects} faith={me.faithMode} meId={me.id} canEdit={canEdit} />
+          <TaskProps t={t} ownerName={byId.get(taskOwner(t))?.name.split(" ")[0]} subHours={subs.reduce((a, x) => a + x.hours, 0)} team={active} krs={krs} projects={projects} faith={me.faithMode} meId={me.id} canEdit={canEdit} />
           <p className="mt-5 flex items-center gap-2 text-xs text-ink-3"><Avatar user={creator} size={18} /> Created by {creator?.name} on {t.createdAt.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</p>
         </aside>
       </div>

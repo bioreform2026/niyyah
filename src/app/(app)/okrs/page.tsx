@@ -11,6 +11,7 @@ import { requireUser } from "@/lib/auth";
 import { getOkrs, getQuarters, getTeam } from "@/lib/queries";
 import { okrView, viewParam, viewWhere } from "@/lib/okr-view";
 import { GoalScope } from "@/components/goal-scope";
+import { canEditKr, canEditObjective, canEditTask } from "@/lib/perm";
 import { fmtHours } from "@/lib/time";
 import { fmtMetric, health, krProgress, quarterElapsed } from "@/lib/okr";
 import { prettyDate, todayIn, dueLabel } from "@/lib/time";
@@ -70,7 +71,7 @@ export default async function OkrsPage({ searchParams }: { searchParams: Promise
               <Link key={q} href={`/okrs?q=${q}&view=${v}`} className={clsx("rounded-full px-3 py-1 text-[13px] font-medium", q === quarter ? "bg-sage text-forest" : "bg-surface text-ink-2 shadow-[var(--shadow-raised)] hover:text-ink")}>{q.replace("-", " ")}</Link>
             ))}
           </div>
-          {(view.scope === "team" || view.mine || me.role === "admin") && (
+          {(view.scope === "team" || view.mine) && (
             <Suspense><NewObjective quarter={quarter} team={team} meId={me.id} personal={personal} ownerId={personal ? view.ownerId : me.id} admin={me.role === "admin"} parents={personal ? [] : objs.map((o) => ({ id: o.id, title: o.title }))} /></Suspense>
           )}
         </>} />
@@ -112,7 +113,7 @@ export default async function OkrsPage({ searchParams }: { searchParams: Promise
                     {o.description && <p className="mt-0.5 text-ink-2">{o.description}</p>}
                     <p className="mt-1 flex items-center gap-1.5 text-xs text-ink-3"><Avatar user={byId.get(o.ownerId)} size={16} /> {byId.get(o.ownerId)?.name}, {Math.round(op * 100)}% overall</p>
                   </div>
-                  {(o.ownerId === me.id || me.role === "admin") && <EditObjective o={o} team={team} canDelete parents={personal ? [] : objs.filter((x) => !x.parentId).map((x) => ({ id: x.id, title: x.title }))} />}
+                  {canEditObjective(me, o) && <EditObjective o={o} team={team} canDelete parents={personal ? [] : objs.filter((x) => !x.parentId).map((x) => ({ id: x.id, title: x.title }))} />}
                 </div>
                 <div className="overflow-hidden rounded-lg border border-line bg-surface">
                   {mine.map(({ k, p, h }, ki) => {
@@ -139,42 +140,42 @@ export default async function OkrsPage({ searchParams }: { searchParams: Promise
                             <ProgressBar value={p} expected={Math.min(1, expected)} tone={h === "risk" ? "urgent" : h === "watch" ? "high" : "forest"} />
                           </div>
                           <div className="flex items-center gap-1 md:w-[220px] md:justify-end">
-                            <CheckIn kr={k} />
+                            {canEditKr(me, k) && <CheckIn kr={k} />}
                             <ComposeButton kind="task" defaults={{ keyResultId: k.id, assigneeId: k.ownerId }} label="Add task to this key result" className="btn btn-quiet h-7 px-2 text-[13px]"><Plus size={14} /> Task</ComposeButton>
-                            <EditKeyResult kr={k} team={team} history={checkins.filter((c) => c.keyResultId === k.id).slice(0, 20).map((c) => ({ id: c.id, value: c.value, confidence: c.confidence, note: c.note, createdAt: c.createdAt.toISOString(), by: byId.get(c.userId)?.name.split(" ")[0] }))} />
-                            <DeleteKr id={k.id} />
+                            {canEditKr(me, k) && <EditKeyResult kr={k} team={team} history={checkins.filter((c) => c.keyResultId === k.id).slice(0, 20).map((c) => ({ id: c.id, value: c.value, confidence: c.confidence, note: c.note, createdAt: c.createdAt.toISOString(), by: byId.get(c.userId)?.name.split(" ")[0] }))} />}
+                            {canEditKr(me, k) && <DeleteKr id={k.id} />}
                           </div>
                         </div>
                         {tasks.length > 0 && (
                           <details className="border-t border-line-2 bg-paper/60 px-4 py-1.5">
                             <summary className="cursor-pointer py-1 pl-11 text-xs text-ink-3 hover:text-ink-2">{tasks.length} linked task{tasks.length === 1 ? "" : "s"}, {tasks.filter((t) => t.status === "done").length} done</summary>
                             <div className="pb-1 pl-9">
-                              {tasks.map((t) => <TaskRow key={t.id} t={{ id: t.id, number: t.number, title: t.title, status: t.status, priority: t.priority, assignee: t.assigneeId ? byId.get(t.assigneeId) : null, showAssignee: true, dueLabel: dueLabel(t.dueDate, t.dueTime, today), overdue: !!t.dueDate && t.dueDate < today }} />)}
+                              {tasks.map((t) => <TaskRow key={t.id} t={{ id: t.id, number: t.number, title: t.title, status: t.status, priority: t.priority, assignee: t.assigneeId ? byId.get(t.assigneeId) : null, showAssignee: true, dueLabel: dueLabel(t.dueDate, t.dueTime, today), overdue: !!t.dueDate && t.dueDate < today, readOnly: !canEditTask(me, t) }} />)}
                             </div>
                           </details>
                         )}
                       </div>
                     );
                   })}
-                  <div className="px-3 py-2"><AddKeyResult objectiveId={o.id} team={team} meId={me.id} fixedOwner={o.scope === "personal" ? o.ownerId : undefined} /></div>
+                  {canEditObjective(me, o) && <div className="px-3 py-2"><AddKeyResult objectiveId={o.id} team={team} meId={me.id} fixedOwner={o.scope === "personal" ? o.ownerId : undefined} /></div>}
                 </div>
               </section>
             );
           })}
         </div>
       )}
-      <Archived items={archived} />
+      <Archived items={archived} meId={me.id} />
     </div>
   );
 }
 
-function Archived({ items }: { items: { id: string; title: string }[] }) {
+function Archived({ items, meId }: { items: { id: string; title: string; ownerId: string }[]; meId: string }) {
   if (!items.length) return null;
   return (
     <details className="mt-10">
       <summary className="cursor-pointer text-ink-3 hover:text-ink-2">{items.length} archived objective{items.length === 1 ? "" : "s"}</summary>
       <ul className="mt-2 space-y-1">
-        {items.map((o) => <li key={o.id} className="flex items-center gap-3 rounded-md border border-line bg-surface px-3 py-2"><span className="flex-1 text-ink-2">{o.title}</span><RestoreObjective id={o.id} /></li>)}
+        {items.map((o) => <li key={o.id} className="flex items-center gap-3 rounded-md border border-line bg-surface px-3 py-2"><span className="flex-1 text-ink-2">{o.title}</span>{o.ownerId === meId && <RestoreObjective id={o.id} />}</li>)}
       </ul>
     </details>
   );

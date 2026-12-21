@@ -139,6 +139,8 @@ export const tasks = pgTable("tasks", {
   status: taskStatusEnum("status").notNull().default("todo"),
   /** Hours put into this task so far, as the team logs them. */
   hours: doublePrecision("hours").notNull().default(0),
+  /** where the owner dragged it in their own lists; empty until they do */
+  rank: doublePrecision("rank"),
   priority: priorityEnum("priority").notNull().default("normal"),
   assigneeId: uuid("assignee_id").references(() => users.id),
   creatorId: uuid("creator_id").notNull().references(() => users.id),

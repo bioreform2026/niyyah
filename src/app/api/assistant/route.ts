@@ -171,7 +171,7 @@ export async function POST(req: Request) {
         },
       }),
       propose_changes: tool({
-        description: "Draft changes to existing tasks: complete, reschedule, reassign or set priority. Nothing changes until the user confirms.",
+        description: "Draft changes to existing tasks: complete, reschedule, reassign or set priority. Nothing changes until the user confirms. The user can only change tasks that are theirs (assigned to them, or unassigned and created by them); for anyone else's task, suggest asking that person for an update instead.",
         inputSchema: z.object({
           changes: z.array(z.object({
             ref: z.string().describe("BR-<number>"),

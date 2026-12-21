@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { and, desc, eq, or, sql, gte, ne } from "drizzle-orm";
 import { FileText, Plus } from "lucide-react";
 import { db, schema } from "@/db";
+import { canEditTask } from "@/lib/perm";
 import { requireUser } from "@/lib/auth";
 import { checklistCounts, getKrOptions, getTeam } from "@/lib/queries";
 import { prettyDate, todayIn, dueLabel } from "@/lib/time";
@@ -33,7 +34,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
   const [tone, label] = STATUS[p.status as keyof typeof STATUS] ?? STATUS.active;
   const row = (t: typeof tasks[number]) => ({
     id: t.id, number: t.number, title: t.title, status: t.status, priority: t.priority, kr: t.keyResultId ? krName.get(t.keyResultId) : null,
-    dueLabel: dueLabel(t.dueDate, t.dueTime, today), overdue: !!t.dueDate && t.dueDate < today, assignee: t.assigneeId ? byId.get(t.assigneeId) : null, showAssignee: true, checklist: steps.get(t.id),
+    dueLabel: dueLabel(t.dueDate, t.dueTime, today), overdue: !!t.dueDate && t.dueDate < today, assignee: t.assigneeId ? byId.get(t.assigneeId) : null, showAssignee: true, checklist: steps.get(t.id), readOnly: !canEditTask(me, t),
   });
   const canEdit = p.leadId === me.id || me.role === "admin";
 

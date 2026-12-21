@@ -6,6 +6,8 @@ import { and, asc, desc, eq, ilike, isNull, ne, or, sql, gte, type SQL } from "d
 import clsx from "clsx";
 import { Download, Plus, Rows3, Columns3 } from "lucide-react";
 import { db, schema } from "@/db";
+import { canEditTask } from "@/lib/perm";
+import { SortableTasks } from "@/components/sortable-tasks";
 import { requireUser } from "@/lib/auth";
 import { checklistCounts, getKrOptions, getProjects, getTeam, parentTitles } from "@/lib/queries";
 import { prettyDate, todayIn, blockLabel, dueLabel } from "@/lib/time";
@@ -42,6 +44,8 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   where.push(or(ne(schema.tasks.status, "done"), gte(schema.tasks.completedAt, sql`now() - interval '14 days'`))!);
 
   const rows = scope === "routines" ? [] : await db.select().from(schema.tasks).where(and(...where)).orderBy(
+    // your own list keeps the order you dragged it into
+    ...(scope === "mine" ? [sql`${schema.tasks.rank} asc nulls last`] : []),
     sql`case ${schema.tasks.priority} when 'urgent' then 0 when 'high' then 1 when 'normal' then 2 else 3 end`,
     sql`${schema.tasks.dueDate} asc nulls last`, desc(schema.tasks.createdAt)).limit(400);
 
@@ -53,7 +57,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
     id: t.id, number: t.number, title: t.title, status: t.status, priority: t.priority,
     kr: t.keyResultId ? krName.get(t.keyResultId) : null,
     dueLabel: dueLabel(t.dueDate, t.dueTime, today), overdue: !!t.dueDate && t.dueDate < today,
-    assignee: t.assigneeId ? byId.get(t.assigneeId) : null, showAssignee: scope !== "mine",
+    assignee: t.assigneeId ? byId.get(t.assigneeId) : null, showAssignee: scope !== "mine", readOnly: !canEditTask(me, t),
     meta: t.parentId && parents.get(t.parentId) ? `in ${parents.get(t.parentId)}` : t.block && t.dueDate === today ? blockLabel(me, t.block, today) : null, repeat: !!t.routineId, checklist: steps.get(t.id),
   });
   const all = rows.map(toRow);
@@ -114,7 +118,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
           <div className="overflow-hidden rounded-lg border border-line bg-surface">
             {routines.map((r) => (
               <RoutineRow key={r.id} r={r} assignee={byId.get(r.assigneeId)} kr={r.keyResultId ? krName.get(r.keyResultId) : null}
-                partOfDay={blockLabel(me, r.block)} canDelete={r.creatorId === me.id || r.assigneeId === me.id || me.role === "admin"}
+                partOfDay={blockLabel(me, r.block)} canDelete={canEditTask(me, r)}
                 team={team} krs={krs} faith={me.faithMode} />
             ))}
           </div>
@@ -131,7 +135,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
             return (
               <section key={s} className="card overflow-hidden">
                 <h2 className="border-b border-line-2 px-4 py-2.5 text-[15px] font-semibold">{label} <span className="font-normal text-ink-3">{items.length}</span></h2>
-                <div className="p-1">{items.map((t) => <TaskRow key={t.id} t={t} />)}</div>
+                <div className="p-1">{scope === "mine" && s !== "done" ? <SortableTasks rows={items} /> : items.map((t) => <TaskRow key={t.id} t={t} />)}</div>
               </section>
             );
           })}

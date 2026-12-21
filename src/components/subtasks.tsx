@@ -10,7 +10,7 @@ import { parseQuick } from "@/lib/quick";
 import { Avatar, ProgressRing, toast } from "./ui";
 import { buzz } from "@/lib/native";
 
-export type Sub = { id: number | string; taskId: string; number: number; title: string; done: boolean; assigneeId: string | null; dueLabel: string | null; overdue: boolean };
+export type Sub = { id: number | string; taskId: string; number: number; title: string; done: boolean; assigneeId: string | null; dueLabel: string | null; overdue: boolean; mine: boolean };
 type Person = { id: string; name: string; email: string; color: string };
 
 export function Subtasks({ parentId, parentDone, items, team, today, canEdit, checklist }: {
@@ -43,7 +43,7 @@ export function Subtasks({ parentId, parentDone, items, team, today, canEdit, ch
     if (!raw) return;
     const p = parseQuick(raw, { today, nowMinutes: new Date().getHours() * 60 + new Date().getMinutes(), team, projects: [], faith: false });
     const tmp = `tmp-${Date.now()}`;
-    setList((l) => [...l, { id: tmp, taskId: tmp, number: 0, title: p.title || raw, done: false, assigneeId: p.assigneeId ?? null, dueLabel: null, overdue: false }]);
+    setList((l) => [...l, { id: tmp, taskId: tmp, number: 0, title: p.title || raw, done: false, assigneeId: p.assigneeId ?? null, dueLabel: null, overdue: false, mine: true }]);
     setText("");
     input.current?.focus();
     start(async () => {
@@ -93,7 +93,7 @@ export function Subtasks({ parentId, parentDone, items, team, today, canEdit, ch
             <li key={s.taskId} draggable={canEdit && !editing} onDragStart={() => setDrag(s.taskId)} onDragOver={(e) => e.preventDefault()} onDrop={() => dropOn(s.taskId)}
               className={clsx("group flex min-h-11 items-center gap-2 px-2 md:min-h-10", drag === s.taskId && "opacity-40")}>
               {canEdit && <GripVertical size={14} className="flex-none cursor-grab text-ink-3/50 opacity-0 group-hover:opacity-100" aria-hidden />}
-              <button className="check relative before:absolute before:-inset-3 before:content-['']" data-done={s.done} disabled={!canEdit || s.taskId.startsWith("tmp")} onClick={() => toggle(s)} aria-label={s.done ? "Mark as not done" : "Mark as done"}>
+              <button className="check relative before:absolute before:-inset-3 before:content-['']" data-done={s.done} disabled={!s.mine || s.taskId.startsWith("tmp")} title={s.mine ? undefined : "Only the person it's assigned to can tick this"} onClick={() => toggle(s)} aria-label={s.done ? "Mark as not done" : "Mark as done"}>
                 {s.done && <Check size={12} strokeWidth={3} />}
               </button>
               {editing === s.taskId ? (
@@ -105,11 +105,11 @@ export function Subtasks({ parentId, parentDone, items, team, today, canEdit, ch
               {s.dueLabel && <span className={clsx("flex-none text-xs", s.overdue && !s.done ? "font-medium text-urgent" : "text-ink-3")}>{s.dueLabel}</span>}
               <label className="relative flex-none cursor-pointer" title={who ? `Assigned to ${who.name}` : "Unassigned"}>
                 <Avatar user={who} size={22} />
-                {canEdit && <select className="absolute inset-0 opacity-0" value={s.assigneeId ?? ""} onChange={(e) => reassign(s, e.target.value)} aria-label="Assignee">
+                {s.mine && <select className="absolute inset-0 opacity-0" value={s.assigneeId ?? ""} onChange={(e) => reassign(s, e.target.value)} aria-label="Assignee">
                   {team.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
                 </select>}
               </label>
-              {canEdit && !s.taskId.startsWith("tmp") && (
+              {s.mine && !s.taskId.startsWith("tmp") && (
                 <span className="flex flex-none gap-0.5 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100">
                   <button className="btn btn-quiet h-7 w-7 px-0" onClick={() => setEditing(s.taskId)} aria-label={`Rename ${s.title}`}><Pencil size={13} /></button>
                   <button className="btn btn-quiet h-7 w-7 px-0 hover:text-urgent" onClick={() => remove(s)} aria-label={`Delete ${s.title}`}><Trash2 size={13} /></button>

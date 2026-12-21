@@ -4,8 +4,9 @@ import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
-import { and, eq, gte, isNull, sql, count } from "drizzle-orm";
+import { and, eq, gte, isNull, sql, count, inArray } from "drizzle-orm";
 import { z } from "zod";
+import { canEditKr, canEditObjective, canEditTask } from "./perm";
 import { db, schema } from "@/db";
 import type { Prayer, SalahStatus } from "@/db/schema";
 import { cookies, headers } from "next/headers";
@@ -42,12 +43,8 @@ type Me = Awaited<ReturnType<typeof requireUser>>;
 async function taskFor(me: Me, taskId: string) {
   const [t] = await db.select().from(tasks).where(eq(tasks.id, taskId));
   if (!t) deny("That task no longer exists");
-  if (me.role === "admin" || t!.creatorId === me.id || t!.assigneeId === me.id) return t!;
-  if (t!.projectId) {
-    const [p] = await db.select({ leadId: schema.projects.leadId }).from(schema.projects).where(eq(schema.projects.id, t!.projectId));
-    if (p?.leadId === me.id) return t!;
-  }
-  return deny("Only the creator, the assignee, the project lead or an admin can change this task");
+  if (canEditTask(me, t!)) return t!;
+  return deny("This task belongs to someone else. You can comment on it or ask them for an update.");
 }
 
 /** A task may point at a team key result, or at one of your own personal ones. */
@@ -55,15 +52,14 @@ async function assertKrLinkable(me: Me, krId: string | null | undefined) {
   if (!krId) return;
   const [row] = await db.select({ scope: objectives.scope, ownerId: objectives.ownerId }).from(keyResults).innerJoin(objectives, eq(keyResults.objectiveId, objectives.id)).where(eq(keyResults.id, krId));
   if (!row) deny("That key result no longer exists");
-  if (row!.scope === "personal" && row!.ownerId !== me.id && me.role !== "admin") deny("You can only link to your own personal goals");
+  if (row!.scope === "personal" && row!.ownerId !== me.id) deny("You can only link to your own personal goals");
 }
 
-/** Key results: their owner, the objective's owner or an admin. */
+/** Key results: their owner only. */
 async function krFor(me: Me, krId: string) {
   const [row] = await db.select({ kr: keyResults, ownerId: objectives.ownerId, scope: objectives.scope }).from(keyResults).innerJoin(objectives, eq(keyResults.objectiveId, objectives.id)).where(eq(keyResults.id, krId));
   if (!row) deny("That key result no longer exists");
-  if (row!.scope === "personal" && me.role !== "admin" && row!.ownerId !== me.id) deny("That's someone's personal goal");
-  if (me.role !== "admin" && row!.kr.ownerId !== me.id && row!.ownerId !== me.id) deny("Only the key result's owner, the objective's owner or an admin can change this");
+  if (!canEditKr(me, row!.kr)) deny("This key result belongs to someone else. Only its owner can change it or check in.");
   return row!.kr;
 }
 
@@ -417,6 +413,17 @@ export async function logHours(id: string, input: { add?: number; total?: number
   return { hours: next };
 }
 
+/** Saves the order someone dragged their tasks into. Only their own tasks move; anything else is ignored. */
+export async function reorderTasks(ids: string[]) {
+  const me = await requireUser();
+  const ok = z.array(z.string().uuid()).min(1).max(300).parse(ids);
+  const rows = await db.select({ id: tasks.id, assigneeId: tasks.assigneeId, creatorId: tasks.creatorId }).from(tasks).where(inArray(tasks.id, ok));
+  const mine = new Set(rows.filter((r) => canEditTask(me, r)).map((r) => r.id));
+  let i = 0;
+  for (const id of ok) { i += 1; if (mine.has(id)) await db.update(tasks).set({ rank: i }).where(eq(tasks.id, id)); }
+  refresh();
+}
+
 export async function reorderSubtasks(parentId: string, ids: string[]) {
   const me = await requireUser();
   await taskFor(me, parentId);
@@ -429,7 +436,7 @@ export async function deleteTask(id: string, opts?: { stay?: boolean }) {
   const me = await requireUser();
   const [t] = await db.select().from(tasks).where(eq(tasks.id, id));
   if (!t) return;
-  if (t.creatorId !== me.id && me.role !== "admin") throw new Error("Only the creator or an admin can delete a task");
+  if (!canEditTask(me, t)) deny("This task belongs to someone else, so only they can delete it");
   await db.delete(comments).where(and(eq(comments.parentType, "task"), eq(comments.parentId, id)));
   await db.delete(tasks).where(eq(tasks.id, id));
   await audit(me.id, "task.deleted", `BR-${t.number} ${t.title}`);
@@ -467,7 +474,7 @@ export async function updateRoutine(id: string, patch: { active?: boolean; title
   const me = await requireUser();
   const [r] = await db.select().from(routines).where(eq(routines.id, id));
   if (!r) return;
-  if (me.role !== "admin" && r.creatorId !== me.id && r.assigneeId !== me.id) deny("Only the creator, the assignee or an admin can change this routine");
+  if (!canEditTask(me, r)) deny("This routine belongs to someone else. Only its owner can change it.");
   if (patch.title !== undefined && (!patch.title.trim() || patch.title.length > 300)) deny("Give the routine a title");
   if (patch.days && patch.days.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) deny("Days must be 0 to 6");
   const values: Partial<typeof routines.$inferInsert> = { ...patch, days: patch.days ? [...new Set(patch.days)].sort().join(",") : undefined };
@@ -479,7 +486,7 @@ export async function deleteRoutine(id: string) {
   const me = await requireUser();
   const [r] = await db.select().from(routines).where(eq(routines.id, id));
   if (!r) return;
-  if (r.creatorId !== me.id && r.assigneeId !== me.id && me.role !== "admin") throw new Error("Only the creator, the assignee or an admin can delete a routine");
+  if (!canEditTask(me, r)) deny("This routine belongs to someone else, so only they can delete it");
   await db.delete(routines).where(eq(routines.id, id)); // past tasks stay, unlinked
   refresh();
 }
@@ -699,7 +706,7 @@ export async function createObjective(input: { title: string; description?: stri
   const me = await requireUser();
   const d = z.object({ title: z.string().trim().min(1).max(300), description: z.string().max(5000).optional(), quarter: z.string().regex(/^\d{4}-Q[1-4]$/), ownerId: z.string().uuid().optional(), parentId: z.string().uuid().nullable().optional(), scope: z.enum(["team", "personal"]).default("team") }).parse(input);
   // a personal goal belongs to whoever makes it; only an admin can set one up for someone else
-  const ownerId = d.scope === "personal" && me.role !== "admin" ? me.id : d.ownerId ?? me.id;
+  const ownerId = d.scope === "personal" ? me.id : d.ownerId ?? me.id; // personal goals are always your own
   const [o] = await db.insert(objectives).values({ title: d.title, description: d.description?.trim() || null, quarter: d.quarter, ownerId, parentId: d.scope === "personal" ? null : d.parentId ?? null, scope: d.scope }).returning();
   refresh();
   return { id: o.id };
@@ -709,7 +716,7 @@ export async function updateObjective(id: string, patch: { title?: string; descr
   const me = await requireUser();
   const [o] = await db.select().from(objectives).where(eq(objectives.id, id));
   if (!o) return;
-  if (me.role !== "admin" && o.ownerId !== me.id) deny("Only the objective's owner or an admin can change it");
+  if (!canEditObjective(me, o)) deny("This objective belongs to someone else. Only its owner can change it.");
   const d = z.object({ title: z.string().trim().min(1).max(300).optional(), description: z.string().max(5000).nullable().optional(), ownerId: z.string().uuid().optional(), archived: z.boolean().optional(), parentId: z.string().uuid().nullable().optional() }).parse(patch);
   if (d.parentId === id) deny("An objective can't support itself");
   if (o.scope === "personal" && d.parentId) deny("Personal goals stand on their own");
@@ -721,7 +728,7 @@ export async function deleteObjective(id: string) {
   const me = await requireUser();
   const [o] = await db.select().from(objectives).where(eq(objectives.id, id));
   if (!o) return;
-  if (o.ownerId !== me.id && me.role !== "admin") throw new Error("Only the owner or an admin can delete an objective");
+  if (!canEditObjective(me, o)) deny("This objective belongs to someone else, so only they can delete it");
   await db.delete(objectives).where(eq(objectives.id, id));
   refresh();
 }
@@ -741,7 +748,7 @@ export async function createKeyResult(input: z.input<typeof krInput>) {
   const d = krInput.parse(input);
   const [o] = await db.select({ ownerId: objectives.ownerId, scope: objectives.scope }).from(objectives).where(eq(objectives.id, d.objectiveId));
   if (!o) deny("That objective no longer exists");
-  if (me.role !== "admin" && o!.ownerId !== me.id) deny("Only the objective's owner or an admin can add key results");
+  if (!canEditObjective(me, o!)) deny("Only the objective's owner can add key results to it");
   // personal goals: every key result is the owner's own
   await db.insert(keyResults).values({ ...d, ownerId: o!.scope === "personal" ? o!.ownerId : d.ownerId ?? me.id, currentValue: d.startValue });
   refresh();

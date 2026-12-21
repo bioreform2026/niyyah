@@ -95,6 +95,8 @@ kbd { font-family: var(--font-sans); font-size: 11px; min-width: 18px; height: 1
 /* Checkbox (ADS checkbox, round for tasks) */
 .check { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #94A39C; display: grid; place-items: center; flex: none; transition: background .1s, border-color .1s; }
 .check:hover { border-color: var(--color-forest); }
+.check:disabled { border-style: dashed; border-color: #C3CEC9; cursor: not-allowed; }
+.check:disabled[data-done="true"] { border-style: solid; background: #9DB7AC; border-color: #9DB7AC; }
 .check[data-done="true"] { background: var(--color-forest); border-color: var(--color-forest); color: #fff; }
 
 }

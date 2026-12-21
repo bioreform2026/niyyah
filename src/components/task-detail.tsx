@@ -31,7 +31,7 @@ export function TaskHeader({ t, canDelete, canEdit }: { t: T; canDelete: boolean
   );
 }
 
-export function TaskProps({ t: server, subHours = 0, team, krs, projects, faith, meId, canEdit }: { t: T; subHours?: number; team: Member[]; krs: KrOption[]; projects: { id: string; name: string }[]; faith: boolean; meId: string; canEdit: boolean }) {
+export function TaskProps({ t: server, ownerName, subHours = 0, team, krs, projects, faith, meId, canEdit }: { t: T; ownerName?: string; subHours?: number; team: Member[]; krs: KrOption[]; projects: { id: string; name: string }[]; faith: boolean; meId: string; canEdit: boolean }) {
   // show the change immediately; the server catches up in the background
   const [t, setT] = useState(server);
   useEffect(() => setT(server), [server]);
@@ -42,8 +42,9 @@ export function TaskProps({ t: server, subHours = 0, team, krs, projects, faith,
     : [["fajr", "Morning"], ["dhuhr", "Midday"], ["asr", "Afternoon"], ["maghrib", "Evening"], ["isha", "Night"]];
   const assignee = team.find((u) => u.id === t.assigneeId);
   return (
+    <>
     <fieldset disabled={!canEdit} className="space-y-4">
-      {!canEdit && <p className="rounded-md bg-paper px-3 py-2 text-[13px] text-ink-2">Only the creator, the assignee, the project lead or an admin can change this task. You can still comment.</p>}
+      {!canEdit && <p className="rounded-md bg-paper px-3 py-2 text-[13px] text-ink-2">This is {ownerName ?? "someone else"}'s task, so only they can change it. You can comment or ask them for an update.</p>}
       <div className="grid grid-cols-3 gap-1 rounded-md bg-line-2 p-1" role="radiogroup" aria-label="Status">
         {([["todo", "To do"], ["doing", "In progress"], ["done", "Done"]] as const).map(([s, l]) => (
           <button key={s} role="radio" aria-checked={t.status === s} onClick={() => save({ status: s })}
@@ -88,12 +89,13 @@ export function TaskProps({ t: server, subHours = 0, team, krs, projects, faith,
         </select>
       </Prop>
       <TimeSpent id={t.id} hours={t.hours ?? 0} subHours={subHours} />
+    </fieldset>
       {assignee && assignee.id !== meId && (
-        <button className="btn btn-line w-full justify-center" onClick={() => compose({ kind: "request", defaults: { reqType: "update", toId: assignee.id, taskId: t.id, keyResultId: t.keyResultId ?? "", title: `Update on BR-${t.number}: ${t.title}` } })}>
+        <button className="btn btn-line mt-4 w-full justify-center" onClick={() => compose({ kind: "request", defaults: { reqType: "update", toId: assignee.id, taskId: t.id, keyResultId: t.keyResultId ?? "", title: `Update on BR-${t.number}: ${t.title}` } })}>
           <MessageSquareMore size={15} /> Ask {assignee.name.split(" ")[0]} for an update
         </button>
       )}
-    </fieldset>
+    </>
   );
 }
 

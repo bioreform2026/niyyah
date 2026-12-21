@@ -5,6 +5,7 @@ import { useMemo, useState, useTransition } from "react";
 import clsx from "clsx";
 import { Check, ChevronRight, ChevronsDownUp, ChevronsUpDown, Target } from "lucide-react";
 import { toggleTask } from "@/lib/actions";
+import { canEditTask } from "@/lib/perm";
 import { ACCENTS, krP, objP, overallP, taskP, type GObj, type GTask } from "@/lib/goal-math";
 import { Avatar, ProgressRing, toast } from "./ui";
 import { buzz } from "@/lib/native";
@@ -129,7 +130,7 @@ export function GoalsMap({ initial, team, meId, expected, quarter, scopeLabel, p
                           </button>
                           {kOpen && (
                             <ul className="mb-2 ml-6 border-l border-line pl-3">
-                              {k.tasks.map((t) => <TaskNode key={t.id} t={t} who={t.assigneeId ? byId.get(t.assigneeId) : undefined} byId={byId} open={open.has(t.id)} onFlip={() => flip(t.id)} onTick={tick} />)}
+                              {k.tasks.map((t) => <TaskNode key={t.id} t={t} who={t.assigneeId ? byId.get(t.assigneeId) : undefined} byId={byId} open={open.has(t.id)} onFlip={() => flip(t.id)} onTick={tick} meId={meId} />)}
                             </ul>
                           )}
                         </li>
@@ -146,12 +147,12 @@ export function GoalsMap({ initial, team, meId, expected, quarter, scopeLabel, p
   );
 }
 
-function TaskNode({ t, who, byId, open, onFlip, onTick }: { t: GTask; who?: Person; byId: Map<string, Person>; open: boolean; onFlip: () => void; onTick: (id: string, title: string) => void }) {
+function TaskNode({ t, who, byId, open, onFlip, onTick, meId }: { meId: string; t: GTask; who?: Person; byId: Map<string, Person>; open: boolean; onFlip: () => void; onTick: (id: string, title: string) => void }) {
   const p = taskP(t);
   return (
     <li>
       <div className="group flex min-h-10 items-center gap-2.5 rounded-md px-1.5 hover:bg-line-2">
-        <button className="check relative before:absolute before:-inset-3 before:content-['']" data-done={t.done} onClick={() => onTick(t.id, t.title)} aria-label={t.done ? `Mark ${t.title} as not done` : `Mark ${t.title} as done`}>
+        <button className="check relative before:absolute before:-inset-3 before:content-['']" data-done={t.done} disabled={!canEditTask({ id: meId }, t)} title={canEditTask({ id: meId }, t) ? undefined : "Only the person it's assigned to can tick this"} onClick={() => onTick(t.id, t.title)} aria-label={t.done ? `Mark ${t.title} as not done` : `Mark ${t.title} as done`}>
           {t.done && <Check size={12} strokeWidth={3} />}
         </button>
         <Link href={`/tasks/${t.number}`} className={clsx("min-w-0 flex-1 truncate hover:underline", t.done && "text-ink-3 line-through decoration-ink-3/50")}>{t.title}</Link>
@@ -167,7 +168,7 @@ function TaskNode({ t, who, byId, open, onFlip, onTick }: { t: GTask; who?: Pers
         <ul className="ml-3 border-l border-line pl-3">
           {t.subs.map((s) => (
             <li key={s.id} className="flex min-h-9 items-center gap-2.5 rounded-md px-1.5 hover:bg-line-2">
-              <button className="check relative before:absolute before:-inset-3 before:content-['']" data-done={s.done} onClick={() => onTick(s.id, s.title)} aria-label={s.done ? `Mark ${s.title} as not done` : `Mark ${s.title} as done`}>
+              <button className="check relative before:absolute before:-inset-3 before:content-['']" data-done={s.done} disabled={!canEditTask({ id: meId }, s)} title={canEditTask({ id: meId }, s) ? undefined : "Only the person it's assigned to can tick this"} onClick={() => onTick(s.id, s.title)} aria-label={s.done ? `Mark ${s.title} as not done` : `Mark ${s.title} as done`}>
                 {s.done && <Check size={12} strokeWidth={3} />}
               </button>
               <Link href={`/tasks/${s.number}`} className={clsx("min-w-0 flex-1 truncate text-[13px] hover:underline", s.done && "text-ink-3 line-through decoration-ink-3/50")}>{s.title}</Link>

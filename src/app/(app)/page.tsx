@@ -10,6 +10,7 @@ import { addDays, dueLabel, zoned, currentBlockId, dayBlocks, fmtTime, prettyDat
 import { krProgress, quarterElapsed, health } from "@/lib/okr";
 import { DayArc } from "@/components/day-arc";
 import { SalahTracker } from "@/components/salah";
+import { SortableTasks } from "@/components/sortable-tasks";
 import { TaskRow, type RowTask } from "@/components/task-row";
 import { CloseDay } from "@/components/muhasabah";
 import { Rollover } from "@/components/rollover";
@@ -110,7 +111,7 @@ export default async function TodayPage() {
 
   const AnytimeGroup = () => (
     <Group id="block-anytime" title="Anytime today" note={`${anytime.length} open`}>
-      {anytime.map((t) => <TaskRow key={t.id} t={toRow(t)} />)}
+      <SortableTasks rows={anytime.map(toRow)} />
     </Group>
   );
 
@@ -170,7 +171,7 @@ export default async function TodayPage() {
                   arabic={me.faithMode ? b.arabic : undefined}
                   note={`${fmtTime(b.start, me.timezone)} to ${fmtTime(b.end, me.timezone)}`}
                   add={<ComposeButton kind="task" defaults={{ block: b.id, dueDate: today }} label={`Add to ${b.label}`}><Plus size={14} /> Add</ComposeButton>}>
-                  {items.length ? items.map((t) => <TaskRow key={t.id} t={toRow(t)} />)
+                  {items.length ? <SortableTasks rows={items.map(toRow)} />
                     : <p className="px-3 py-2.5 text-ink-3">{b.id === cur ? "Nothing planned for right now. Add the one thing that matters most." : "Nothing planned yet."}</p>}
                 </Group>
               </Fragment>

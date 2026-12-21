@@ -71,6 +71,13 @@
       "when": 1797838554401,
       "tag": "0009_hours_personal_okrs",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797840187055,
+      "tag": "0010_task_rank",
+      "breakpoints": true
     }
   ]
 }

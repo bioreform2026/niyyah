@@ -13,6 +13,8 @@ import { buzz } from "@/lib/native";
 export type RowTask = {
   id: string; number: number; title: string; status: "todo" | "doing" | "done"; priority: string;
   dueLabel?: string | null; overdue?: boolean; kr?: string | null; assignee?: { name: string; color: string } | null; showAssignee?: boolean; meta?: string | null; repeat?: boolean; checklist?: { done: number; total: number } | null;
+  /** someone else's task: you can open it, but not tick, snooze or swipe it */
+  readOnly?: boolean;
 };
 
 const SNOOZE = [["1h", "In an hour"], ["3h", "In 3 hours"], ["tonight", "Tonight, 9 pm"], ["tomorrow", "Tomorrow"], ["nextweek", "Next Monday"]] as const;
@@ -42,7 +44,7 @@ export function TaskRow({ t }: { t: RowTask }) {
   });
 
   // phones: swipe right to finish, swipe left for snooze
-  const onTouchStart = (e: React.TouchEvent) => { const p = e.touches[0]; touch.current = { x: p.clientX, y: p.clientY }; };
+  const onTouchStart = (e: React.TouchEvent) => { if (t.readOnly) return; const p = e.touches[0]; touch.current = { x: p.clientX, y: p.clientY }; };
   const onTouchMove = (e: React.TouchEvent) => {
     const s = touch.current; if (!s) return;
     const p = e.touches[0]; const ddx = p.clientX - s.x; const ddy = p.clientY - s.y;
@@ -65,7 +67,7 @@ export function TaskRow({ t }: { t: RowTask }) {
         className={clsx("group relative flex min-h-11 items-center gap-3 bg-surface px-2 py-1.5 hover:bg-[#F6F9F7] md:min-h-10", done && "text-ink-3", dx === 0 && "transition-transform duration-150")}
         style={{ transform: dx ? `translateX(${dx}px)` : undefined }}
         onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={() => { setDx(0); touch.current = null; }}>
-        <button className="check before:absolute before:-inset-3 before:content-[''] relative" data-done={done} aria-label={done ? "Mark as not done" : "Mark as done"} onClick={toggle}>
+        <button className="check before:absolute before:-inset-3 before:content-[''] relative" data-done={done} aria-label={done ? "Mark as not done" : "Mark as done"} disabled={t.readOnly} title={t.readOnly ? "Only the person it's assigned to can tick this" : undefined} onClick={toggle}>
           {done && <Check size={12} strokeWidth={3} />}
         </button>
         <Link href={`/tasks/${t.number}`} className="flex min-w-0 flex-1 items-center gap-2">
@@ -85,7 +87,7 @@ export function TaskRow({ t }: { t: RowTask }) {
           {t.dueLabel && <span className={clsx(t.overdue && !done && "font-medium text-urgent")}>{t.dueLabel}</span>}
           {t.priority !== "normal" && <PriorityIcon p={t.priority} />}
           {t.showAssignee && <Avatar user={t.assignee} size={20} />}
-          {!done && (
+          {!done && !t.readOnly && (
             <div className="hidden md:block">
               <Menu label="Snooze" trigger={({ toggle: open }) => (
                 <button className="btn btn-quiet h-6 w-6 px-0 opacity-0 focus:opacity-100 group-hover:opacity-100" aria-label="Snooze" title="Snooze" onClick={open}><AlarmClock size={14} /></button>

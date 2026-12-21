@@ -53,7 +53,7 @@ export async function getToday(me: User) {
         and(sql`${tasks.status} <> 'done'`, sql`(${tasks.routineId} is null or ${tasks.dueDate} >= ${today})`, or(sql`${tasks.dueDate} <= ${today}`, eq(tasks.status, "doing"), and(isNull(tasks.dueDate), sql`${tasks.block} is not null`))),
         gte(tasks.completedAt, sql`now() - interval '18 hours'`),
       ),
-    )).orderBy(asc(tasks.createdAt)),
+    )).orderBy(sql`${tasks.rank} asc nulls last`, asc(tasks.createdAt)), // the order they dragged things into, then oldest first
     db.select().from(requests).where(and(eq(requests.toId, me.id), eq(requests.status, "open"))).orderBy(desc(requests.createdAt)).limit(6),
     db.select().from(requests).where(and(eq(requests.fromId, me.id), eq(requests.status, "answered"))).orderBy(desc(requests.updatedAt)).limit(4),
     me.faithMode

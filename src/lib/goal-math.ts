@@ -1,7 +1,7 @@
 /** Progress maths shared by the server and the interactive goals map, so both always agree. */
 
-export type GSub = { id: string; number: number; title: string; done: boolean; assigneeId: string | null };
-export type GTask = { id: string; number: number; title: string; done: boolean; assigneeId: string | null; subs: GSub[] };
+export type GSub = { id: string; number: number; title: string; done: boolean; assigneeId: string | null; creatorId: string };
+export type GTask = { id: string; number: number; title: string; done: boolean; assigneeId: string | null; creatorId: string; subs: GSub[] };
 export type GKr = { id: string; title: string; metric: string; start: number; target: number; current: number; unit: string | null; ownerId: string; tasks: GTask[] };
 export type GObj = { id: string; title: string; ownerId: string; parentId: string | null; krs: GKr[] };
 
