@@ -28,21 +28,21 @@ export default async function PagesIndex() {
   const recent = [...rows].sort((a, b) => +b.updatedAt - +a.updatedAt).slice(0, 8);
 
   return (
-    <div className="mx-auto max-w-[1100px] px-5 py-6 md:px-8">
-      <PageHeader title="Pages" icon={<FileText />} tone="teal" sub="Plans, SOPs, meeting notes and decisions, in one place, so nothing lives only in someone's head."
+    <div className="mx-auto max-w-[1160px] px-5 py-6 md:px-10 md:py-10">
+      <PageHeader title="Docs" icon={<FileText />} tone="teal" sub="Plans, SOPs, meeting notes and decisions, in one place, so nothing lives only in someone's head."
         guide={{ id: "pages", scene: "pages", steps: [
           { title: "Start from a template", text: "Meeting notes, SOP, project plan or decision log. Or a blank page." },
           { title: "Nest and link", text: "Put pages under a parent page, a project or an objective, so people find them where the work is." },
           { title: "Never lose a version", text: "Every save keeps a version. Restore any of them from the page's history." },
         ] }}
-        actions={<Link href="/pages/new" className="btn btn-primary"><Plus size={16} /> Create page</Link>} />
+        actions={<Link href="/pages/new" className="btn btn-line"><Plus size={16} /> Create page</Link>} />
       {!rows.length ? (
         <Empty scene="pages" title="No pages yet">Start with meeting notes, an SOP or a project plan. <Link href="/pages/new" className="text-forest hover:underline">Create a page</Link></Empty>
       ) : (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[1fr_320px]">
           <section aria-labelledby="tree-h">
             <h2 id="tree-h" className="mb-2 text-[16px]">All pages</h2>
-            <div className="rounded-lg border border-line p-2"><PageTree nodes={tree} /></div>
+            <div className="-mx-2 border-t border-line pt-2"><PageTree nodes={tree} /></div>
           </section>
           <aside aria-labelledby="recent-h">
             <h2 id="recent-h" className="mb-2 text-[16px]">Recently updated</h2>
@@ -53,7 +53,7 @@ export default async function PagesIndex() {
                     <FileText size={16} className="mt-0.5 flex-none text-forest" />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium">{r.title}</span>
-                      <span className="flex items-center gap-1.5 text-xs text-ink-3"><Avatar user={byId.get(r.updatedById)} size={14} />{byId.get(r.updatedById)?.name.split(" ")[0]}, {r.updatedAt.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span>
+                      <span className="flex items-center gap-1.5 text-[13px] text-ink-3"><Avatar user={byId.get(r.updatedById)} size={14} />{byId.get(r.updatedById)?.name.split(" ")[0]}, {r.updatedAt.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span>
                     </span>
                   </Link>
                 </li>

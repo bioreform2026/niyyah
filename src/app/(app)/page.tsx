@@ -2,13 +2,14 @@ import { Fragment } from "react";
 import Link from "next/link";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import clsx from "clsx";
-import { Plus, MessageSquareMore, LifeBuoy, CornerDownRight, Lock } from "lucide-react";
+import { Plus, MessageSquareMore, LifeBuoy, CornerDownRight, Lock, ChevronRight } from "lucide-react";
 import { db, schema } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { parentTitles, checklistCounts, dayStreak, getKrOptions, getTeam, getToday, salahStreak, taskTallies } from "@/lib/queries";
 import { addDays, dueLabel, zoned, currentBlockId, dayBlocks, fmtTime, prettyDate, quarterOf, salahTimes, todayIn, weekday } from "@/lib/time";
 import { krProgress, quarterElapsed, health } from "@/lib/okr";
-import { DayArc } from "@/components/day-arc";
+import { DayStrip } from "@/components/day-strip";
+import { Focus } from "lucide-react";
 import { SalahTracker } from "@/components/salah";
 import { SortableTasks } from "@/components/sortable-tasks";
 import { TaskRow, type RowTask } from "@/components/task-row";
@@ -16,9 +17,6 @@ import { CloseDay } from "@/components/muhasabah";
 import { Rollover } from "@/components/rollover";
 import { PushNudge } from "@/components/push-toggle";
 import { AskMark, Avatar, ComposeButton, ProgressBar, ProgressRing } from "@/components/ui";
-import { goalTree } from "@/lib/goals";
-import { objP, ACCENTS } from "@/lib/goal-math";
-import { Orbit } from "lucide-react";
 import { AskChip } from "@/components/ask-chip";
 import { GettingStarted, type Step } from "@/components/getting-started";
 import { gettingStarted } from "@/lib/onboarding";
@@ -94,20 +92,11 @@ export default async function TodayPage() {
   const greeting = me.faithMode ? `Assalamu alaikum, ${first}` : `${hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"}, ${first}`;
   const isFriday = weekday(today) === 5;
 
-  const arcBlocks = blocks.map((b) => ({ id: b.id, label: b.label, arabic: b.arabic, start: b.start.toISOString(), end: b.end.toISOString(), time: fmtTime(b.start, me.timezone), open: inBlock(b.id).length }));
-  // each of today's tasks as a point on the arc: at its time, or spread through its part of the day
-  const marks = d.myTasks.filter((t) => t.block || t.dueTime).map((t) => {
-    const blk = blocks.find((b) => b.id === t.block) ?? blocks[curIdx];
-    let at = t.dueTime && t.dueDate === today ? zoned(today, t.dueTime, me.timezone) : null;
-    if (!at) {
-      const peers = d.myTasks.filter((x) => x.block === blk.id && !x.dueTime);
-      const k = Math.max(0, peers.findIndex((x) => x.id === t.id));
-      const end = Math.min(blk.end.getTime(), blk.start.getTime() + 150 * 60_000); // the arc stops a little after Isha
-      at = new Date(blk.start.getTime() + ((k + 1) / (peers.length + 1)) * (end - blk.start.getTime()));
-    }
-    const owner = blocks.find((b) => at! >= b.start && at! < b.end) ?? blk;
-    return { id: t.id, title: t.title, at: at.toISOString(), done: t.status === "done", block: owner.id };
-  });
+  const segs = blocks.map((b) => ({ id: b.id, label: b.label, time: fmtTime(b.start, me.timezone), start: b.start.toISOString(), end: b.end.toISOString(), open: inBlock(b.id).length }));
+  const minsLeft = nextBlock ? Math.max(0, Math.round((nextBlock.start.getTime() - now.getTime()) / 60000)) : null;
+  const left = minsLeft === null ? "" : minsLeft < 60 ? `${minsLeft} min` : `${Math.floor(minsLeft / 60)}h${minsLeft % 60 ? ` ${minsLeft % 60}m` : ""}`;
+  const lateRows = open.filter((t) => t.dueDate && t.dueDate < today && !t.routineId);
+  const setupDone = setup.every((x) => x.done);
 
   const AnytimeGroup = () => (
     <Group id="block-anytime" title="Anytime today" note={`${anytime.length} open`}>
@@ -117,78 +106,83 @@ export default async function TodayPage() {
 
   return (
     <div className="min-h-full">
-    <div className="mx-auto max-w-[1180px] px-5 py-7 md:px-8">
-      <header className="mb-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <div className="min-w-0">
-          <p className="text-[14px] text-ink-3">{greg}{me.faithMode && <span className="ml-2">{hijri}</span>}</p>
-          <h1 className="mt-0.5 text-[24px] font-semibold leading-8 tracking-[-0.02em] md:text-[30px] md:leading-9">{greeting}</h1>
-          <p className="mt-1 text-ink-2">
-            {me.faithMode
-              ? <>You're between {blocks[curIdx].label} and {nextBlock ? `${nextBlock.label} at ${fmtTime(nextBlock.start, me.timezone)}` : "Fajr"}.{isFriday && " Jumu'ah Mubarak."}</>
-              : <>It's {blocks[curIdx].label.toLowerCase()}.</>}
-            {" "}{open.length ? `${open.length} open on your plate.` : "Your plate is clear."}
-          </p>
-        </div>
-        <div className="flex items-center gap-3" aria-label={`${doneToday.length} of ${dayTotal} done today`}>
-          <ProgressRing value={dayTotal ? doneToday.length / dayTotal : 0} size={46} stroke={5} showPct={false} />
-          <div className="leading-tight">
-            <p className="text-[20px] font-semibold tabular-nums">{doneToday.length}<span className="text-ink-3"> of {dayTotal}</span></p>
-            <p className="text-[13px] text-ink-3">{dayTotal === 0 ? "nothing due yet" : doneToday.length >= dayTotal ? "all done today" : "done today"}</p>
+    <div className="mx-auto max-w-[1160px] px-5 py-6 md:px-10 md:py-10">
+      <section aria-label="Where you are in the day">
+        <p className="text-[14px] text-ink-3">{greeting}<span className="mx-1.5">·</span>{greg}{me.faithMode && <span className="max-sm:hidden"><span className="mx-1.5">·</span>{hijri}</span>}</p>
+        <div className="mt-2 flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
+          <div className="min-w-0">
+            <h1 className="flex flex-wrap items-baseline gap-x-3 text-[34px] font-semibold leading-[40px] tracking-[-0.035em] md:text-[48px] md:leading-[52px]">
+              {me.faithMode ? `After ${blocks[curIdx].label}` : blocks[curIdx].label}
+              {me.faithMode && blocks[curIdx].arabic && <span className="font-arabic text-[28px] font-normal text-ink-3 md:text-[34px]" lang="ar">{blocks[curIdx].arabic}</span>}
+            </h1>
+            <p className="mt-2 text-[17px] text-ink-2">
+              {nextBlock ? <>{nextBlock.label} at {fmtTime(nextBlock.start, me.timezone)} <span className="text-ink-3">·</span> <span className="font-semibold text-ink">{left} left</span></> : "The day's last stretch"}
+              {isFriday && me.faithMode && <> <span className="text-ink-3">·</span> Jumu'ah Mubarak</>}
+            </p>
+          </div>
+          <div className="flex items-end gap-6">
+            <div aria-label={`${doneToday.length} of ${dayTotal} done today`}>
+              <p className="text-[34px] font-semibold leading-none tracking-[-0.03em] tabular-nums md:text-[40px]">{doneToday.length}<span className="text-ink-3">/{dayTotal}</span></p>
+              <p className="mt-1.5 text-[13px] text-ink-3">done today</p>
+            </div>
           </div>
         </div>
-      </header>
+        <DayStrip segs={segs} now={now.toISOString()} />
+        <div className="mt-6 flex flex-wrap gap-2">
+          <Link href="/focus" className="btn btn-line"><Focus size={17} /> Focus mode</Link>
+          <AskChip prompt="What should I focus on today?"><AskMark size={17} /> Plan my day</AskChip>
+        </div>
+      </section>
 
-      <DayArc blocks={arcBlocks} faith={me.faithMode} sunrise={times?.sunrise.toISOString()} marks={marks} />
-
-      <div className="-mx-5 mt-1 flex gap-2 overflow-x-auto px-5 pb-1 md:mx-0 md:flex-wrap md:px-0 [&::-webkit-scrollbar]:hidden [&>*]:flex-none">
-        <ComposeButton kind="task" defaults={{ block: cur, dueDate: today }} className="btn btn-primary"><Plus size={16} /> Add task</ComposeButton>
-        <ComposeButton kind="request" defaults={{ reqType: "update" }} className="btn btn-line"><MessageSquareMore size={16} /> Ask for update</ComposeButton>
-        <AskChip prompt="What should I focus on today?"><AskMark size={17} /> Plan my day</AskChip>
-      </div>
-
-      <div className="mt-7 grid grid-cols-[minmax(0,1fr)] gap-7 lg:grid-cols-[1fr_340px]">
-        <section aria-label="Your day" className="min-w-0 space-y-6">
+      <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-x-14 gap-y-10 lg:grid-cols-[1fr_320px]">
+        <section aria-label="Your day" className="min-w-0 space-y-9">
           {dayTotal > 0 && doneToday.length >= dayTotal && open.filter((t) => t.dueDate && t.dueDate <= today).length === 0 && (
-            <div className="rounded-lg border border-[#A6D9C2] bg-sage px-4 py-3.5">
+            <div className="rounded-[14px] bg-success-soft px-5 py-4">
               <div>
-                <p className="font-semibold text-forest">{me.faithMode ? "Alhamdulillah, everything due today is done." : "Everything due today is done."}</p>
+                <p className="font-semibold text-success">{me.faithMode ? "Alhamdulillah, everything due today is done." : "Everything due today is done."}</p>
                 <p className="text-[14px] text-ink-2">{doneToday.length} finished. Pull something forward from tomorrow, or close the day.</p>
               </div>
             </div>
           )}
-          {overdue > 0 && <Rollover count={overdue} />}
           {[...blocks.slice(curIdx), ...blocks.slice(0, curIdx)].map((b) => {
             const i = blocks.indexOf(b);
             const items = inBlock(b.id);
             const past = i < curIdx;
             if (past && !items.length) return null;
+            if (past) {
+              return (
+                <details key={b.id} className="group -my-5">
+                  <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-[10px] px-2 hover:bg-surface-2"><span className="font-semibold">{me.faithMode ? `After ${b.label}` : b.label}</span> <span className="text-ink-3">{items.length} still open from earlier</span><ChevronRight size={16} className="ml-auto text-ink-3 transition-transform group-open:rotate-90" /></summary>
+                  <div className="rows mt-1"><SortableTasks rows={items.map(toRow)} /></div>
+                </details>
+              );
+            }
             return (
               <Fragment key={b.id}>
                 {i === curIdx + 1 && anytime.length > 0 && <AnytimeGroup />}
-                {past && i === 0 && <h3 className="px-1 pt-2 text-[13px] font-semibold text-ink-3">Earlier today</h3>}
                 <Group id={`block-${b.id}`} current={b.id === cur} past={past}
                   title={me.faithMode ? `After ${b.label}` : b.label}
                   arabic={me.faithMode ? b.arabic : undefined}
                   note={`${fmtTime(b.start, me.timezone)} to ${fmtTime(b.end, me.timezone)}`}
-                  add={<ComposeButton kind="task" defaults={{ block: b.id, dueDate: today }} label={`Add to ${b.label}`}><Plus size={14} /> Add</ComposeButton>}>
+                  add={<ComposeButton kind="task" defaults={{ block: b.id, dueDate: today }} label={`Add to ${b.label}`} className="btn btn-quiet h-9 px-2.5 text-[14px]"><Plus size={16} /> Add</ComposeButton>}>
                   {items.length ? <SortableTasks rows={items.map(toRow)} />
-                    : <p className="px-3 py-2.5 text-ink-3">{b.id === cur ? "Nothing planned for right now. Add the one thing that matters most." : "Nothing planned yet."}</p>}
+                    : <p className="px-2 py-4 text-ink-3">{b.id === cur ? "Nothing planned for right now. Add the one thing that matters most." : "Nothing planned yet."}</p>}
                 </Group>
               </Fragment>
             );
           })}
           {curIdx === blocks.length - 1 && anytime.length > 0 && <AnytimeGroup />}
+          {overdue > 0 && <Rollover count={overdue}><SortableTasks rows={lateRows.map(toRow)} /></Rollover>}
           {doneToday.length > 0 && (
             <details className="group">
-              <summary className="cursor-pointer list-none px-2 text-ink-3 hover:text-ink-2"><span className="group-open:hidden">Show</span><span className="hidden group-open:inline">Hide</span> {doneToday.length} done today</summary>
+              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-[10px] px-2 text-ink-2 hover:bg-surface-2"><ChevronRight size={16} className="text-ink-3 transition-transform group-open:rotate-90" /> {doneToday.length} done today</summary>
               <div className="mt-2">{doneToday.map((t) => <TaskRow key={t.id} t={toRow(t)} />)}</div>
             </details>
           )}
         </section>
 
-        <aside className="space-y-4">
-          <GettingStarted steps={setup} />
-          <PushNudge />
+        <aside className="space-y-10">
+          {setupDone ? <PushNudge /> : <GettingStarted steps={setup} />}
           {me.faithMode && times && (
             <SalahTracker date={today} logs={todayLogs} yesterday={yesterday} yesterdayLogs={yesterdayLogs} streak={salahStreak(d.salah, today)} week={week}
               prayers={blocks.map((b) => ({ id: b.id, label: b.label === "Jumu'ah" ? "Jumu'ah" : b.label, time: fmtTime(b.start, me.timezone), started: now >= b.start }))} />
@@ -200,7 +194,7 @@ export default async function TodayPage() {
                 <Avatar user={byId.get(r.fromId)} size={22} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium">{r.title}</p>
-                  <p className="text-xs text-ink-3">{byId.get(r.fromId)?.name.split(" ")[0]} {r.type === "update" ? "wants an update" : "raised a ticket"}{r.dueDate && `, by ${prettyDate(r.dueDate, today).toLowerCase()}`}</p>
+                  <p className="text-[13px] text-ink-3">{byId.get(r.fromId)?.name.split(" ")[0]} {r.type === "update" ? "wants an update" : "raised a ticket"}{r.dueDate && `, by ${prettyDate(r.dueDate, today).toLowerCase()}`}</p>
                 </div>
                 {r.type === "ticket" ? <LifeBuoy size={14} className="mt-1 text-ink-3" /> : <MessageSquareMore size={14} className="mt-1 text-ink-3" />}
               </Link>
@@ -227,8 +221,8 @@ export default async function TodayPage() {
                     const p = krProgress(kr, tallies.get(kr.id));
                     const h = health(p, expected, kr.confidence);
                     return (
-                      <Link key={kr.id} href={`/okrs?view=${personal ? "mine" : "team"}#kr-${kr.id}`} className="flex items-center gap-3 rounded-md px-2 py-2 hover:bg-line-2">
-                        <ProgressRing value={p} size={38} stroke={4} tone={h === "risk" ? "#C0392B" : h === "watch" ? "#D9730D" : undefined} />
+                      <Link key={kr.id} href={`/goals?view=${personal ? "mine" : "team"}#kr-${kr.id}`} className="flex items-center gap-3 rounded-md px-2 py-2 hover:bg-line-2">
+                        <ProgressRing value={p} size={38} stroke={4} tone={h === "risk" ? "var(--color-urgent)" : h === "watch" ? "var(--color-high)" : undefined} />
                         <div className="min-w-0 flex-1">
                           <p className="truncate font-medium">{kr.title}</p>
                           <p className="flex items-center gap-2 text-[13px] text-ink-3"><span className="truncate">{obj}</span>{checkinDue(kr.id, kr.metric) && <span className="flex-none rounded-full bg-dawn-soft px-2 font-medium text-warn-text">Check-in due</span>}</p>
@@ -238,7 +232,7 @@ export default async function TodayPage() {
                   })}
                 </div>
               );
-            }) : <p className="px-2 py-1 text-ink-3">You don't own a key result this quarter. <Link href="/goals" className="text-forest underline-offset-2 hover:underline">See the team's goals</Link> or <Link href="/okrs?view=mine" className="text-forest underline-offset-2 hover:underline">set a personal one</Link>.</p>}
+            }) : <p className="px-2 py-1 text-ink-3">You don't own a key result this quarter. <Link href="/goals" className="text-forest underline-offset-2 hover:underline">See the team's goals</Link> or <Link href="/goals?view=mine" className="text-forest underline-offset-2 hover:underline">set a personal one</Link>.</p>}
           </Card>
 
           <CloseDay faith={me.faithMode} closed={d.closed} streak={dayStreak(d.closedDays, today)}
@@ -252,27 +246,28 @@ export default async function TodayPage() {
 
 function Group({ id, title, arabic, note, current, past, add, children }: { id?: string; title: string; arabic?: string; note?: string; current?: boolean; past?: boolean; add?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div id={id} className={clsx("scroll-mt-20","relative overflow-hidden rounded-lg border bg-surface", current ? "border-[#8FD1B7]" : "border-line", past && "opacity-70")}>
-      <div className={clsx("flex items-center gap-2 border-b px-3 py-2", current ? "border-[#C5E9DA] bg-[#F2FAF6]" : "border-line-2")}>
-        {current && <span className="rounded-full bg-dawn px-2 text-[12px] font-bold leading-5 text-white">Now</span>}
-        <h2 className={clsx("text-[15px] font-semibold", current && "text-ink")}>{title}</h2>
-        {arabic && <span className="hidden font-arabic text-base text-ink-3 sm:inline" lang="ar">{arabic}</span>}
-        {note && <span className="hidden text-xs text-ink-3 sm:inline">{note}</span>}
+    <section id={id} className={clsx("scroll-mt-24", past && "opacity-70")} aria-label={title}>
+      <div className="flex min-h-10 items-center gap-2.5 border-b border-line pb-2">
+        {current && <span className="h-2 w-2 flex-none rounded-full bg-sky-deep" aria-hidden />}
+        <h2 className="text-[19px] font-semibold tracking-[-0.02em]">{title}</h2>
+        {current && <span className="text-[13px] font-semibold text-sky-deep">Now</span>}
+        {arabic && <span className="hidden font-arabic text-[17px] text-ink-3 sm:inline" lang="ar">{arabic}</span>}
+        {note && <span className="hidden text-[14px] text-ink-3 sm:inline">{note}</span>}
         <span className="ml-auto">{add}</span>
       </div>
-      <div className="p-1">{children}</div>
-    </div>
+      <div className="rows">{children}</div>
+    </section>
   );
 }
 
 function Card({ title, count, href, children }: { title: string; count?: number; href?: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-lg border border-line bg-surface p-2">
-      <div className="flex items-center justify-between px-2 pb-1 pt-1.5">
-        <h2 className="text-[15px] font-semibold">{title}{count ? <span className="ml-1.5 text-ink-3">{count}</span> : null}</h2>
-        {href && <Link href={href} className="text-xs text-ink-3 hover:text-forest">View all</Link>}
+    <section>
+      <div className="flex items-center justify-between border-b border-line pb-2">
+        <h2 className="text-[17px] font-semibold tracking-[-0.015em]">{title}{count ? <span className="ml-2 font-normal text-ink-3">{count}</span> : null}</h2>
+        {href && <Link href={href} className="text-[14px] font-medium text-ink-2 hover:text-ink">See all</Link>}
       </div>
-      {children}
+      <div className="pt-2">{children}</div>
     </section>
   );
 }

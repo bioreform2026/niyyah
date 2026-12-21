@@ -64,7 +64,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
   const label = w === 0 ? "This week" : w === -1 ? "Last week" : `Week of ${prettyDate(start)}`;
 
   return (
-    <div className="mx-auto max-w-[1080px] px-5 py-7 md:px-8">
+    <div className="mx-auto max-w-[1160px] px-5 py-6 md:px-10 md:py-10">
       <SectionTabs section="goals" current="/review" />
       <PageHeader hideTitle title="Weekly review" icon={<CalendarCheck />} tone="amber"
         sub={<>{label}: {prettyDate(start)} to {prettyDate(addDays(end, -1))}. What got done, what slipped, and how the goals moved.</>}
@@ -74,36 +74,36 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
           { title: "Plan the next week", text: "Move or reassign what slipped, then set next week's one or two priorities." },
         ] }}
         actions={<div className="flex items-center gap-1">
-          <Link href={`/review?w=${w - 1}`} className="btn btn-line h-8 px-2" aria-label="Previous week"><ChevronLeft size={16} /></Link>
-          {w < 0 && <Link href="/review" className="btn btn-line h-8">This week</Link>}
-          {w < 0 && <Link href={`/review?w=${w + 1}`} className="btn btn-line h-8 px-2" aria-label="Next week"><ChevronRight size={16} /></Link>}
+          <Link href={`/review?w=${w - 1}`} className="btn btn-line h-10 w-10 px-0" aria-label="Previous week"><ChevronLeft size={16} /></Link>
+          {w < 0 && <Link href="/review" className="btn btn-line h-10">This week</Link>}
+          {w < 0 && <Link href={`/review?w=${w + 1}`} className="btn btn-line h-10 w-10 px-0" aria-label="Next week"><ChevronRight size={16} /></Link>}
         </div>} />
 
-      <section className="mb-8 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line md:grid-cols-4" aria-label="Summary">
+      <section className="mb-12 grid grid-cols-2 gap-y-6 border-b border-line pb-8 md:grid-cols-4" aria-label="Summary">
         <Stat n={done.length} label="tasks done" />
         <Stat n={wins.length} label="moved a key result" tone="forest" />
         <Stat n={reqDone.length} label="requests answered" />
-        <Stat n={totalOverdue} label="overdue right now" tone={totalOverdue ? "urgent" : undefined} />
+        <Stat n={totalOverdue} label="late right now" tone={totalOverdue ? "warn" : undefined} />
       </section>
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[1fr_360px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-x-14 gap-y-10 lg:grid-cols-[1fr_340px]">
         <section aria-labelledby="ppl">
-          <h2 id="ppl" className="mb-2 text-[17px] font-semibold">By person</h2>
-          <div className="overflow-hidden rounded-lg border border-line bg-surface">
+          <h2 id="ppl" className="border-b border-line pb-2 text-[19px] font-semibold tracking-[-0.02em]">By person</h2>
+          <div>
             {people.map(({ u, done: d, open, overdue, waiting }) => (
-              <details key={u.id} className="group border-b border-line-2 last:border-0">
-                <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 hover:bg-line-2/50">
+              <details key={u.id} className="group border-b border-line-2">
+                <summary className="-mx-2 flex min-h-16 cursor-pointer list-none items-center gap-3 rounded-[10px] px-2 py-3 hover:bg-surface-2">
                   <Avatar user={u} size={30} />
-                  <span className="min-w-0 flex-1"><span className="block truncate font-medium">{u.name}</span><span className="block text-xs text-ink-3">{u.title}</span></span>
-                  <span className="w-16 text-right"><b className="font-display text-lg text-forest">{d.length}</b><span className="block text-[11px] text-ink-3">done</span></span>
-                  <span className="w-14 text-right"><b className="font-display text-lg">{open}</b><span className="block text-[11px] text-ink-3">open</span></span>
-                  <span className="w-16 text-right"><b className={clsx("font-display text-lg", overdue ? "text-urgent" : "text-ink-3")}>{overdue}</b><span className="block text-[11px] text-ink-3">overdue</span></span>
-                  <span className="hidden w-20 text-right sm:block"><b className={clsx("font-display text-lg", waiting ? "text-high" : "text-ink-3")}>{waiting}</b><span className="block text-[11px] text-ink-3">asked of them</span></span>
+                  <span className="min-w-0 flex-1"><span className="block truncate font-medium">{u.name}</span><span className="block text-[13px] text-ink-3">{u.title}</span></span>
+                  <span className="w-16 text-right"><b className="text-[19px] font-semibold tabular-nums text-success">{d.length}</b><span className="block text-[12px] text-ink-3">done</span></span>
+                  <span className="w-14 text-right"><b className="text-[19px] font-semibold tabular-nums">{open}</b><span className="block text-[12px] text-ink-3">open</span></span>
+                  <span className="w-16 text-right"><b className={clsx("text-[19px] font-semibold tabular-nums", overdue ? "text-warn-text" : "text-ink-3")}>{overdue}</b><span className="block text-[12px] text-ink-3">late</span></span>
+                  <span className="hidden w-20 text-right sm:block"><b className={clsx("text-[19px] font-semibold tabular-nums", waiting ? "text-ink" : "text-ink-3")}>{waiting}</b><span className="block text-[12px] text-ink-3">asked of them</span></span>
                 </summary>
-                <div className="border-t border-line-2 bg-paper/50 px-4 py-2 pl-[60px]">
+                <div className="pb-3 pl-[52px]">
                   {d.length ? d.slice(0, 30).map((t) => (
                     <Link key={t.id} href={`/tasks/${t.number}`} className="flex items-center gap-2 py-1 text-ink-2 hover:text-ink">
-                      <span className="h-1.5 w-1.5 flex-none rounded-full bg-forest" />
+                      <span className="h-1.5 w-1.5 flex-none rounded-full bg-success" />
                       <span className="truncate">{t.title}</span>
                       {t.keyResultId && <Target size={12} className="flex-none text-forest" aria-label="Moves a key result" />}
                     </Link>
@@ -114,30 +114,30 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
           </div>
         </section>
 
-        <aside className="space-y-6">
+        <aside className="space-y-10">
           <section aria-labelledby="ci">
-            <h2 id="ci" className="mb-1 text-[17px] font-semibold">Check-ins due</h2>
-            <p className="mb-2 text-ink-3">Key results with no check-in in the last 7 days.</p>
+            <h2 id="ci" className="text-[19px] font-semibold tracking-[-0.02em]">Check-ins due</h2>
+            <p className="border-b border-line pb-2 text-[14px] text-ink-3">No check-in in the last 7 days.</p>
             {stale.length ? (
-              <div className="overflow-hidden rounded-lg border border-line bg-surface">
+              <div>
                 {stale.map(({ kr, obj }) => {
                   const p = krProgress(kr, tallies.get(kr.id));
                   const h = health(p, expected, kr.confidence);
                   const owner = team.find((u) => u.id === kr.ownerId);
                   const at = lastAt.get(kr.id);
                   return (
-                    <div key={kr.id} className="border-b border-line-2 px-3 py-3 last:border-0">
+                    <div key={kr.id} className="border-b border-line-2 py-3.5">
                       <div className="flex items-start gap-2">
                         <Avatar user={owner} size={20} />
                         <div className="min-w-0 flex-1">
                           <p className="font-medium leading-snug">{kr.title}</p>
-                          <p className="truncate text-xs text-ink-3">{obj}</p>
+                          <p className="truncate text-[13px] text-ink-3">{obj}</p>
                         </div>
                         {kr.ownerId === me.id && <CheckIn kr={kr} />}
                       </div>
                       <div className="mt-2 flex items-center gap-2">
                         <div className="flex-1"><ProgressBar value={p} expected={Math.min(1, expected)} tone={h === "risk" ? "urgent" : h === "watch" ? "high" : "forest"} /></div>
-                        <span className="text-xs text-ink-3">{at ? `last ${prettyDate(todayIn(tz, at), today).toLowerCase()}` : "never checked in"}</span>
+                        <span className="text-[13px] text-ink-3">{at ? `last ${prettyDate(todayIn(tz, at), today).toLowerCase()}` : "never checked in"}</span>
                       </div>
                     </div>
                   );
@@ -147,13 +147,13 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
           </section>
 
           <section aria-labelledby="wins">
-            <h2 id="wins" className="mb-2 text-[17px] font-semibold">What moved the OKRs</h2>
+            <h2 id="wins" className="border-b border-line pb-2 text-[19px] font-semibold tracking-[-0.02em]">What moved the goals</h2>
             {wins.length ? (
               <ul className="space-y-2">
                 {wins.map((t) => (
-                  <li key={t.id} className="rounded-md border border-line bg-surface px-3 py-2">
+                  <li key={t.id} className="border-b border-line-2 py-3">
                     <Link href={`/tasks/${t.number}`} className="font-medium hover:text-forest">{t.title}</Link>
-                    <p className="flex items-center gap-1 truncate text-xs text-ink-3"><Target size={11} className="flex-none text-forest" />{krName.get(t.keyResultId!)?.kr.title}</p>
+                    <p className="flex items-center gap-1 truncate text-[13px] text-ink-3"><Target size={11} className="flex-none text-forest" />{krName.get(t.keyResultId!)?.kr.title}</p>
                   </li>
                 ))}
               </ul>
@@ -165,11 +165,11 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
   );
 }
 
-function Stat({ n, label, tone }: { n: number; label: string; tone?: "forest" | "urgent" }) {
+function Stat({ n, label, tone }: { n: number; label: string; tone?: "forest" | "warn" }) {
   return (
-    <div className="bg-surface px-5 py-4">
-      <p className={clsx("font-display text-[28px] font-semibold leading-none", tone === "forest" && "text-forest", tone === "urgent" && "text-urgent")}>{n}</p>
-      <p className="mt-1.5 text-ink-2">{label}</p>
+    <div>
+      <p className={clsx("text-[40px] font-semibold leading-none tracking-[-0.04em] tabular-nums", tone === "forest" && "text-success", tone === "warn" && "text-warn-text")}>{n}</p>
+      <p className="mt-2 text-[14px] text-ink-3">{label}</p>
     </div>
   );
 }

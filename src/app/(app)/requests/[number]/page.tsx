@@ -30,7 +30,7 @@ export default async function RequestPage({ params }: { params: Promise<{ number
   const today = todayIn(me.timezone);
 
   return (
-    <div className="mx-auto max-w-[1080px] px-5 py-6 md:px-8">
+    <div className="mx-auto max-w-[1160px] px-5 py-6 md:px-10 md:py-10">
       <Link href="/requests" className="mb-4 inline-flex items-center gap-1 text-ink-3 hover:text-ink"><ChevronLeft size={16} /> Requests</Link>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[1fr_280px]">
         <div className="min-w-0">
@@ -64,7 +64,7 @@ export default async function RequestPage({ params }: { params: Promise<{ number
             <Row k="Priority">{PRIORITY[r.priority].label}</Row>
             {r.dueDate && <Row k="Needed by"><span className={clsx(r.dueDate < today && r.status === "open" && "font-medium text-urgent")}>{prettyDate(r.dueDate, today)}</span></Row>}
             {task && <Row k="Task"><Link href={`/tasks/${task.number}`} className="flex items-center gap-1 text-forest hover:underline"><CircleDot size={13} /> BR-{task.number}</Link></Row>}
-            {kr && <Row k="Key result"><Link href={`/okrs#kr-${kr.id}`} className="flex items-start gap-1 text-forest hover:underline"><Target size={13} className="mt-1 flex-none" />{kr.title}</Link></Row>}
+            {kr && <Row k="Key result"><Link href={`/goals#kr-${kr.id}`} className="flex items-start gap-1 text-forest hover:underline"><Target size={13} className="mt-1 flex-none" />{kr.title}</Link></Row>}
           </dl>
         </aside>
       </div>
@@ -73,5 +73,5 @@ export default async function RequestPage({ params }: { params: Promise<{ number
 }
 
 function Row({ k, children }: { k: string; children: React.ReactNode }) {
-  return <div><dt className="text-xs text-ink-3">{k}</dt><dd className="mt-0.5">{children}</dd></div>;
+  return <div><dt className="text-[13px] text-ink-3">{k}</dt><dd className="mt-0.5">{children}</dd></div>;
 }

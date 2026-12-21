@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import "@fontsource-variable/onest";
+import "@fontsource-variable/inter/opsz.css";
+import "@fontsource-variable/newsreader";
 import "@fontsource/amiri/arabic-400.css";
 import "./globals.css";
 

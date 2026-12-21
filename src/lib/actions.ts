@@ -17,7 +17,7 @@ import { MFA_COOKIE, readMfaTicket, signMfaTicket } from "./session";
 import { checkCode, hashRecovery, newRecoveryCodes, newSecret, openSecret, sealSecret } from "./mfa";
 import { passwordProblem } from "./pwned";
 import { getSetting } from "./settings";
-import { addDays, todayIn, zoned } from "./time";
+import { addDays, todayIn, weekday, zoned } from "./time";
 import { CITIES } from "./cities";
 import { describeRepeat, materializeRoutines } from "./routines";
 import { pushTo } from "./push";
@@ -492,11 +492,20 @@ export async function deleteRoutine(id: string) {
 }
 
 /** Move all of my overdue open tasks to today. */
-export async function rollOverdue() {
+/** Overdue work from earlier days: pile it all on today, or spread it over the next working days (Friday stays light). */
+export async function rollOverdue(mode: "today" | "spread" = "today") {
   const me = await requireUser();
   const today = todayIn(me.timezone);
-  await db.update(tasks).set({ dueDate: today, updatedAt: new Date() })
-    .where(and(eq(tasks.assigneeId, me.id), sql`${tasks.status} <> 'done'`, sql`${tasks.dueDate} < ${today}`, isNull(tasks.routineId)));
+  const late = and(eq(tasks.assigneeId, me.id), sql`${tasks.status} <> 'done'`, sql`${tasks.dueDate} < ${today}`, isNull(tasks.routineId));
+  if (mode === "today") {
+    await db.update(tasks).set({ dueDate: today, updatedAt: new Date() }).where(late);
+  } else {
+    const rows = await db.select({ id: tasks.id }).from(tasks).where(late).orderBy(sql`case ${tasks.priority} when 'urgent' then 0 when 'high' then 1 when 'medium' then 2 else 3 end`, tasks.dueDate);
+    const days: string[] = [];
+    for (let d = today; days.length < 5; d = addDays(d, 1)) if (weekday(d) !== 5 || days.length === 4) days.push(d);
+    // most important first, two or three a day, Friday only if it has to
+    for (let i = 0; i < rows.length; i++) await db.update(tasks).set({ dueDate: days[Math.min(days.length - 1, Math.floor(i / Math.max(1, Math.ceil(rows.length / days.length))))], updatedAt: new Date() }).where(eq(tasks.id, rows[i].id));
+  }
   refresh();
 }
 

@@ -50,9 +50,9 @@ function Item({ t }: { t: RowTask }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: t.id });
   return (
     <div ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={clsx("group/drag relative flex items-center bg-surface", isDragging && "z-10 rounded-sm shadow-[0_6px_20px_#17231E26]")}>
+      className={clsx("group/drag relative flex items-center bg-paper", isDragging && "z-10 rounded-[10px] shadow-[var(--shadow-overlay)]")}>
       <button ref={setActivatorNodeRef} {...attributes} {...listeners} type="button" aria-label={`Move ${t.title}`} title="Drag to reorder"
-        className="flex h-9 w-6 flex-none cursor-grab touch-none items-center justify-center rounded-sm text-ink-3/50 hover:bg-line-2 hover:text-ink-2 focus-visible:text-ink-2 active:cursor-grabbing max-md:order-last md:opacity-0 md:group-hover/drag:opacity-100 md:focus-visible:opacity-100">
+        className="flex h-10 w-7 flex-none cursor-grab touch-none items-center justify-center rounded-[8px] text-ink-3/60 hover:bg-surface-2 hover:text-ink-2 focus-visible:text-ink-2 active:cursor-grabbing max-md:order-last can-hover:absolute can-hover:-left-8 can-hover:top-1/2 can-hover:-translate-y-1/2 can-hover:opacity-0 can-hover:group-hover/drag:opacity-100 can-hover:focus-visible:opacity-100">
         <GripVertical size={15} />
       </button>
       <div className="min-w-0 flex-1"><TaskRow t={t} /></div>

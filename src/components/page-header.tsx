@@ -25,7 +25,7 @@ export function PageHeader({ crumbs, title, sub, actions, icon, tone = "green", 
   /** the section tabs above already name the page */
   hideTitle?: boolean;
 }) {
-  const t = TONES[tone];
+  void icon; void tone; // kept for callers; every page header looks the same now
   return (
     <header className="mb-6">
       {crumbs && crumbs.length > 0 && (
@@ -40,10 +40,9 @@ export function PageHeader({ crumbs, title, sub, actions, icon, tone = "green", 
       )}
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="flex min-w-0 items-start gap-3.5">
-          {icon && !hideTitle && <span className="mt-0.5 grid h-9 w-9 flex-none place-items-center rounded-lg [&_svg]:h-[19px] [&_svg]:w-[19px]" style={{ background: t.bg, color: t.fg }} aria-hidden>{icon}</span>}
           <div className="min-w-0">
-            <h1 className={hideTitle ? "sr-only" : "text-[24px] leading-8"}>{title}</h1>
-            {sub && <div className="mt-0.5 max-w-[68ch] text-ink-2">{sub}</div>}
+            {!hideTitle && <h1 className="text-[26px] font-semibold leading-8 tracking-[-0.02em] md:text-[30px] md:leading-9">{title}</h1>}
+            {sub && <div className={clsx("max-w-[68ch] text-ink-2", hideTitle ? "mt-3" : "mt-1")}>{sub}</div>}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">

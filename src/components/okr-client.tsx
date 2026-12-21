@@ -30,10 +30,10 @@ export function NewObjective({ quarter, team, meId, parents = [], personal = fal
   const [f, setF] = useState({ title: "", description: "", ownerId: ownerId ?? meId, parentId: "" });
   const [err, setErr] = useState("");
   const [pending, start] = useTransition();
-  useEffect(() => { if (sp.get("new") === "1") { setOpen(true); router.replace("/okrs"); } }, [sp, router]);
+  useEffect(() => { if (sp.get("new") === "1") { setOpen(true); router.replace("/goals"); } }, [sp, router]);
   return (
     <>
-      <button className="btn btn-primary" onClick={() => setOpen(true)}><Plus size={15} /> {personal ? "New personal goal" : "New team objective"}</button>
+      <button className="btn btn-line" onClick={() => setOpen(true)}><Plus size={15} /> {personal ? "New personal goal" : "New team objective"}</button>
       <Modal open={open} onClose={() => setOpen(false)} label="New objective">
         <ModalHead title={personal ? `New personal goal for ${quarter.replace("-", " ")}` : `New team objective for ${quarter.replace("-", " ")}`} onClose={() => setOpen(false)} />
         <div className="space-y-3 px-6 py-3">
@@ -124,10 +124,10 @@ export function CheckIn({ kr }: { kr: { id: string; title: string; currentValue:
             <div className="flex gap-1" role="radiogroup">
               {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
                 <button key={n} role="radio" aria-checked={c === n} onClick={() => setC(n)}
-                  className={`h-8 flex-1 rounded border text-[13px] ${c === n ? (n <= 4 ? "border-urgent bg-urgent text-white" : n <= 6 ? "border-high bg-high text-white" : "border-forest bg-forest text-white") : "border-line hover:bg-line-2"}`}>{n}</button>
+                  className={`h-8 flex-1 rounded border text-[13px] ${c === n ? (n <= 4 ? "border-urgent bg-urgent text-on-forest" : n <= 6 ? "border-high bg-high text-on-forest" : "border-forest bg-forest text-on-forest") : "border-line hover:bg-line-2"}`}>{n}</button>
               ))}
             </div>
-            <p className="mt-1 flex justify-between text-xs text-ink-3"><span>Unlikely</span><span>Certain</span></p>
+            <p className="mt-1 flex justify-between text-[13px] text-ink-3"><span>Unlikely</span><span>Certain</span></p>
           </div>
           <L label="What changed? (optional)"><textarea rows={2} className="field resize-none" value={note} onChange={(e) => setNote(e.target.value)} /></L>
         </div>
@@ -139,7 +139,7 @@ export function CheckIn({ kr }: { kr: { id: string; title: string; currentValue:
 
 export function DeleteKr({ id }: { id: string }) {
   const [, start] = useTransition();
-  return <button aria-label="Delete key result" className="btn btn-quiet h-7 px-1.5 opacity-0 group-hover:opacity-100 focus:opacity-100" onClick={() => confirm("Delete this key result? Linked tasks stay, unlinked.") && start(() => deleteKeyResult(id))}><Trash2 size={14} /></button>;
+  return <button aria-label="Delete key result" className="btn btn-quiet h-7 px-1.5 can-hover:opacity-0 group-hover:opacity-100 focus:opacity-100" onClick={() => confirm("Delete this key result? Linked tasks stay, unlinked.") && start(() => deleteKeyResult(id))}><Trash2 size={14} /></button>;
 }
 export function DeleteObjective({ id }: { id: string }) {
   const [, start] = useTransition();
@@ -217,9 +217,9 @@ export function EditKeyResult({ kr, team, history }: { kr: KR; team: Member[]; h
                           <span className="font-medium">{fmt(c.value)}</span>
                           <span className="text-ink-3"> confidence {c.confidence}/10, {c.by ? `${c.by}, ` : ""}{new Date(c.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span>
                         </span>
-                        <button className="text-ink-3 hover:text-ink md:opacity-0 md:group-hover:opacity-100" aria-label="Edit note"
+                        <button className="text-ink-3 hover:text-ink can-hover:opacity-0 group-hover:opacity-100" aria-label="Edit note"
                           onClick={() => { const n = prompt("Note for this check-in", c.note ?? ""); if (n !== null) void editCheckin(c.id, { note: n }); }}><Pencil size={12} /></button>
-                        <button className="text-ink-3 hover:text-urgent md:opacity-0 md:group-hover:opacity-100" aria-label="Delete check-in"
+                        <button className="text-ink-3 hover:text-urgent can-hover:opacity-0 group-hover:opacity-100" aria-label="Delete check-in"
                           onClick={() => confirm("Delete this check-in? The key result goes back to the one before it.") && void deleteCheckin(c.id)}><Trash2 size={12} /></button>
                       </div>
                       {c.note && <p className="text-ink-2">{c.note}</p>}

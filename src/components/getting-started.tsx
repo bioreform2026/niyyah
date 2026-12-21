@@ -24,7 +24,7 @@ export function GettingStarted({ steps }: { steps: Step[] }) {
     if (a.kind === "ask") askNiyyah("What's on my plate today?");
   };
   return (
-    <section className="overflow-hidden rounded-lg border border-line bg-surface" aria-labelledby="gs-h">
+    <section className="overflow-hidden rounded-[14px] bg-surface-2" aria-labelledby="gs-h">
       <div className="flex items-center gap-3 px-3 py-3">
         <ProgressRing value={done / steps.length} size={38} stroke={4} showPct={false} label={`${done} of ${steps.length} steps done`} />
         <div className="min-w-0 flex-1">
@@ -38,7 +38,7 @@ export function GettingStarted({ steps }: { steps: Step[] }) {
         <ol className="divide-y divide-line-2 border-t border-line-2">
           {steps.map((s) => (
             <li key={s.id} className={clsx("flex items-center gap-3 px-3 py-2.5", s.done && "opacity-60")}>
-              <span className={clsx("grid h-6 w-6 flex-none place-items-center rounded-full", s.done ? "bg-forest text-white" : "border-2 border-dashed border-input")}>{s.done && <Check size={13} strokeWidth={3} />}</span>
+              <span className={clsx("grid h-6 w-6 flex-none place-items-center rounded-full", s.done ? "bg-forest text-on-forest" : "border-2 border-dashed border-input")}>{s.done && <Check size={13} strokeWidth={3} />}</span>
               <div className="min-w-0 flex-1">
                 <p className={clsx("font-medium", s.done ? "text-ink-3 line-through decoration-ink-3/40" : "text-ink")}>{s.title}</p>
                 {!s.done && <p className="text-[13px] text-ink-3">{s.why}</p>}

@@ -46,7 +46,7 @@ export default async function PagePage({ params, searchParams }: { params: Promi
     <div className="flex">
       <aside className="sticky top-12 hidden h-[calc(100dvh-48px)] w-64 flex-none overflow-y-auto border-r border-line p-2 xl:block" aria-label="Pages">
         <div className="mb-1 flex items-center justify-between px-2 py-1">
-          <Link href="/pages" className="text-xs font-semibold text-ink-3 hover:text-ink">Pages</Link>
+          <Link href="/pages" className="text-[13px] font-semibold text-ink-3 hover:text-ink">Pages</Link>
           <Link href={`/pages/new?parent=${pg.id}`} className="btn btn-quiet h-6 w-6 px-0" aria-label="Create a child page"><Plus size={14} /></Link>
         </div>
         <PageTree nodes={build(null)} current={pg.id} />
@@ -68,7 +68,7 @@ export default async function PagePage({ params, searchParams }: { params: Promi
               <span className="flex items-center gap-1.5"><Avatar user={author} size={18} /> Owned by {author?.name}</span>
               <span>Last updated {pg.updatedAt.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })} by {editor?.name.split(" ")[0]}</span>
               {project && <Link href={`/projects/${project.id}`} className="flex items-center gap-1 hover:text-forest"><FolderKanban size={13} /> {project.name}</Link>}
-              {objective && <Link href={`/okrs?q=${objective.quarter}`} className="flex items-center gap-1 hover:text-forest"><Target size={13} /> {objective.title}</Link>}
+              {objective && <Link href={`/goals?q=${objective.quarter}`} className="flex items-center gap-1 hover:text-forest"><Target size={13} /> {objective.title}</Link>}
             </p>
           }
         />

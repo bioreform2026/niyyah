@@ -32,7 +32,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
   const rows = await db.select().from(schema.requests).where(and(...w)).orderBy(desc(schema.requests.updatedAt)).limit(300);
 
   return (
-    <div className="mx-auto max-w-[1080px] px-5 py-7 md:px-8">
+    <div className="mx-auto max-w-[1160px] px-5 py-6 md:px-10 md:py-10">
       <SectionTabs section="inbox" current="/requests" />
       <PageHeader hideTitle title="Requests" icon={<MessagesSquare />} tone="teal"
         sub="Ask someone for an update or raise a ticket, instead of chasing on WhatsApp. Replies land here and in their inbox."
@@ -43,7 +43,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
         ] }}
         actions={<>
           <ComposeButton kind="request" defaults={{ reqType: "ticket" }} className="btn btn-line"><LifeBuoy size={15} /> Raise ticket</ComposeButton>
-          <ComposeButton kind="request" defaults={{ reqType: "update" }} className="btn btn-primary"><Plus size={15} /> Ask for update</ComposeButton>
+          <ComposeButton kind="request" defaults={{ reqType: "update" }} className="btn btn-line"><Plus size={15} /> Ask for update</ComposeButton>
         </>} />
       <div className="mb-4 flex items-center gap-2">
         <div className="flex gap-5 border-b-2 border-line" role="tablist">
@@ -57,7 +57,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
       {!rows.length ? (
         <Empty scene="requests" title={tab === "inbox" ? "No one is waiting on you." : "No open requests."}>Press <kbd>U</kbd> to ask someone for an update.</Empty>
       ) : (
-        <div className="overflow-hidden rounded-lg border border-line bg-surface">
+        <div className="border-t border-line">
           {rows.map((r) => {
             const other = byId.get(tab === "inbox" ? r.fromId : r.toId);
             return (
@@ -65,7 +65,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
                 {r.type === "ticket" ? <LifeBuoy size={16} className="flex-none text-ink-3" aria-label="Ticket" /> : <MessageSquareMore size={16} className="flex-none text-ink-3" aria-label="Update request" />}
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium">{r.title}</p>
-                  <p className="text-xs text-ink-3">RQ-{r.number}, {byId.get(r.fromId)?.name.split(" ")[0]} to {byId.get(r.toId)?.name.split(" ")[0]}{r.dueDate && `, needed ${prettyDate(r.dueDate, today).toLowerCase()}`}</p>
+                  <p className="text-[13px] text-ink-3">RQ-{r.number}, {byId.get(r.fromId)?.name.split(" ")[0]} to {byId.get(r.toId)?.name.split(" ")[0]}{r.dueDate && `, needed ${prettyDate(r.dueDate, today).toLowerCase()}`}</p>
                 </div>
                 {r.priority !== "normal" && <PriorityIcon p={r.priority} />}
                 <span className={STATUS_STYLE[r.status]}>{STATUS_LABEL[r.status]}</span>

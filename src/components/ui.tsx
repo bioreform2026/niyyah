@@ -7,7 +7,7 @@ import { Illustration, type Scene } from "./illustrations";
 export { PRIORITY };
 
 export function Avatar({ user, size = 22 }: { user?: { name: string; color: string } | null; size?: number }) {
-  if (!user) return <span className="inline-grid place-items-center rounded-full border border-dashed border-ink-3/60 text-ink-3" style={{ width: size, height: size, fontSize: size * 0.45 }}>?</span>;
+  if (!user) return <span className="inline-grid place-items-center rounded-full bg-surface-2 text-ink-3" style={{ width: size, height: size, fontSize: size * 0.45 }}>?</span>;
   const initials = user.name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join("").toUpperCase();
   return (
     <span title={user.name} className="inline-grid flex-none place-items-center rounded-full font-semibold text-white" style={{ width: size, height: size, background: user.color, fontSize: size * 0.4 }}>
@@ -42,10 +42,10 @@ export function Modal({ open, onClose, children, width = 560, label }: { open: b
   if (!open) return null;
   // phones: a sheet from the bottom, within thumb reach and above the keyboard; desktop: a centred dialog
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#050C1F75] md:items-start md:px-4 md:pt-[10vh]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-scrim md:items-start md:px-4 md:pt-[10vh]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={ref} role="dialog" aria-modal="true" aria-label={label}
-        className="sheet-up max-h-[92dvh] w-full overflow-y-auto rounded-t-xl bg-surface pb-[env(safe-area-inset-bottom)] shadow-[var(--shadow-overlay)] md:max-h-[80vh] md:rounded-lg md:pb-0" style={{ maxWidth: width }}>
-        <div className="mx-auto mt-2 h-1 w-9 rounded-full bg-line md:hidden" aria-hidden />
+        className="sheet-up max-h-[92dvh] w-full overflow-y-auto rounded-t-[20px] bg-surface pb-[env(safe-area-inset-bottom)] shadow-[var(--shadow-overlay)] md:max-h-[80vh] md:rounded-[16px] md:pb-0" style={{ maxWidth: width }}>
+        <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-surface-3 md:hidden" aria-hidden />
         {children}
       </div>
     </div>
@@ -76,10 +76,10 @@ export function Toaster() {
   return (
     <div className="pointer-events-none fixed inset-x-3 bottom-[calc(76px+env(safe-area-inset-bottom))] z-[60] flex flex-col items-center gap-2 md:inset-x-auto md:bottom-6 md:left-6 md:items-start" aria-live="polite">
       {items.map((t) => (
-        <div key={t.id} role="status" className={clsx("toast-in pointer-events-auto flex max-w-[420px] items-center gap-3 rounded-md px-4 py-2.5 text-[14px] text-white shadow-[var(--shadow-overlay)]", t.tone === "error" ? "bg-[#AE2E24]" : "bg-[#292A2E]")}>
+        <div key={t.id} role="status" className={clsx("toast-in pointer-events-auto flex max-w-[420px] items-center gap-3 rounded-[12px] px-4 py-3 text-[15px] text-white shadow-[var(--shadow-overlay)]", t.tone === "error" ? "bg-urgent" : "bg-[#1F1F1F]")}>
           <span className="min-w-0 flex-1">{t.text}</span>
-          {t.href && <a href={t.href} className="font-semibold text-[#8FD1B7] hover:underline" onClick={() => drop(t.id)}>Open</a>}
-          {t.action && <button className="font-semibold text-[#8FD1B7] hover:underline" onClick={async () => { drop(t.id); await t.action!.run(); }}>{t.action.label}</button>}
+          {t.href && <a href={t.href} className="font-semibold text-white underline-offset-2 hover:underline" onClick={() => drop(t.id)}>Open</a>}
+          {t.action && <button className="font-semibold text-white underline-offset-2 hover:underline" onClick={async () => { drop(t.id); await t.action!.run(); }}>{t.action.label}</button>}
         </div>
       ))}
     </div>
@@ -88,23 +88,23 @@ export function Toaster() {
 
 export function ModalHead({ title, onClose }: { title: string; onClose: () => void }) {
   return (
-    <div className="flex items-center justify-between px-6 pb-2 pt-5">
-      <h2 className="text-[20px] leading-6">{title}</h2>
-      <button className="btn btn-quiet h-7 px-1.5" onClick={onClose} aria-label="Close"><X size={16} /></button>
+    <div className="flex items-center justify-between gap-3 px-6 pb-2 pt-5">
+      <h2 className="text-[22px] font-semibold leading-7 tracking-[-0.025em]">{title}</h2>
+      <button className="btn btn-line h-9 w-9 rounded-full px-0" onClick={onClose} aria-label="Close"><X size={18} /></button>
     </div>
   );
 }
 
 export function Empty({ title, children, scene }: { title: string; children?: React.ReactNode; scene?: Scene }) {
   if (scene) return (
-    <div className="card flex flex-col items-center px-6 py-10 text-center">
-      <Illustration scene={scene} size={160} className="rise" />
-      <p className="mt-3 text-[17px] font-semibold text-ink">{title}</p>
+    <div className="flex flex-col items-center rounded-[16px] bg-surface-2 px-6 py-12 text-center">
+      <Illustration scene={scene} size={120} className="rise" />
+      <p className="mt-4 text-[19px] font-semibold tracking-[-0.02em] text-ink">{title}</p>
       {children && <div className="mt-1 max-w-md text-ink-2">{children}</div>}
     </div>
   );
   return (
-    <div className="rounded-lg bg-paper px-6 py-8 text-center">
+    <div className="rounded-[16px] bg-surface-2 px-6 py-10 text-center">
       <p className="font-semibold text-ink">{title}</p>
       {children && <div className="mt-1 text-ink-3">{children}</div>}
     </div>
@@ -114,9 +114,9 @@ export function Empty({ title, children, scene }: { title: string; children?: Re
 export function ProgressBar({ value, expected, tone = "forest" }: { value: number; expected?: number; tone?: "forest" | "dawn" | "urgent" | "high" }) {
   const color = { forest: "bg-forest", dawn: "bg-dawn", urgent: "bg-urgent", high: "bg-high" }[tone];
   return (
-    <div className="relative h-1.5 w-full overflow-visible rounded-full bg-line-2">
+    <div className="relative h-1 w-full overflow-visible rounded-full bg-line">
       <div className={clsx("h-full rounded-full transition-[width] duration-500", color)} style={{ width: `${Math.round(value * 100)}%` }} />
-      {expected !== undefined && <div className="absolute -top-1 h-3.5 w-px bg-ink-3/70" style={{ left: `${expected * 100}%` }} title="Where we should be by now" />}
+      {expected !== undefined && <div className="absolute -top-1.5 h-4 w-0.5 rounded-full bg-ink" style={{ left: `${expected * 100}%` }} title="Where we should be by now" />}
     </div>
   );
 }
@@ -145,7 +145,7 @@ export function Menu({ trigger, children, align = "right", label }: { trigger: (
     <div ref={ref} className="relative">
       {trigger({ open, toggle: () => setOpen(!open) })}
       {open && (
-        <div role="menu" aria-label={label} className={clsx("sheet absolute top-full z-50 mt-1 min-w-48 rounded-md bg-surface py-1.5 shadow-[var(--shadow-overlay)]", align === "right" ? "right-0" : "left-0")}>
+        <div role="menu" aria-label={label} className={clsx("sheet absolute top-full z-50 mt-1.5 min-w-56 rounded-[14px] bg-surface p-1.5 shadow-[var(--shadow-overlay)]", align === "right" ? "right-0" : "left-0")}>
           {children(() => setOpen(false))}
         </div>
       )}
@@ -154,7 +154,7 @@ export function Menu({ trigger, children, align = "right", label }: { trigger: (
 }
 
 export function MenuItem({ onClick, href, children, danger }: { onClick?: () => void; href?: string; children: React.ReactNode; danger?: boolean }) {
-  const cls = clsx("flex w-full items-center gap-2.5 px-3 py-1.5 text-left hover:bg-line-2", danger ? "text-urgent" : "text-ink");
+  const cls = clsx("flex min-h-10 w-full items-center gap-3 rounded-[8px] px-3 text-left hover:bg-surface-2", danger ? "text-urgent" : "text-ink");
   return href ? <a role="menuitem" href={href} className={cls} onClick={onClick}>{children}</a> : <button role="menuitem" className={cls} onClick={onClick}>{children}</button>;
 }
 
@@ -172,12 +172,12 @@ export function ProgressRing({ value, size = 40, stroke = 4, label, showPct = tr
   const v = Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
-  const color = tone ?? (v >= 1 ? "#1E9E6A" : v >= 0.66 ? "#0B7A5E" : v > 0 ? "#2E9A78" : "#B7B9BE");
+  const color = tone ?? (v >= 1 ? "var(--color-success-bold)" : v > 0 ? "var(--color-forest)" : "var(--color-line)");
   return (
     <span className={clsx("relative inline-grid flex-none place-items-center", className)} style={{ width: size, height: size }} role="img" aria-label={label ?? `${Math.round(v * 100)}% done`}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#0515240F" strokeWidth={stroke} />
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round"
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" style={{ stroke: "var(--color-line)" }} strokeWidth={stroke} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" style={{ stroke: color }} strokeWidth={stroke} strokeLinecap="round"
           strokeDasharray={c} strokeDashoffset={c * (1 - v)} className="ring-fill" />
       </svg>
       {showPct && size >= 32 && (

@@ -14,7 +14,7 @@ export function SettingsForm({ name, city, madhab, faith }: { name: string; city
       <label className="block">
         <span className="mb-1 block font-medium">City</span>
         <select className="field" value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })}>{CITY_NAMES.map((c) => <option key={c}>{c}</option>)}</select>
-        <span className="mt-1 block text-xs text-ink-3">{faith ? "Sets your prayer times and timezone." : "Sets your timezone."}</span>
+        <span className="mt-1 block text-[13px] text-ink-3">{faith ? "Sets your prayer times and timezone." : "Sets your timezone."}</span>
       </label>
       {faith && (
         <label className="block">

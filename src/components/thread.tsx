@@ -61,7 +61,7 @@ export function Thread({ parentType, parentId, items, me, team = [], placeholder
 
   return (
     <section aria-label="Activity">
-      <h2 className="mb-3 text-[15px] font-semibold">Conversation</h2>
+      <h2 className="mb-4 text-[19px] font-semibold tracking-[-0.02em]">Conversation</h2>
       <ol className="space-y-4">
         {items.map((c) => <Comment key={c.id} c={c} />)}
       </ol>
@@ -91,7 +91,7 @@ export function Thread({ parentType, parentId, items, me, team = [], placeholder
             </ul>
           )}
           <div className="mt-2 flex items-center justify-end gap-3">
-            <span className="text-xs text-ink-3"><kbd>⌘↵</kbd> to send</span>
+            <span className="text-[13px] text-ink-3"><kbd>⌘↵</kbd> to send</span>
             <button className="btn btn-primary" onClick={send} disabled={pending || !text.trim()}>{pending ? "Sending…" : "Send reply"}</button>
           </div>
         </div>
@@ -114,9 +114,9 @@ function Comment({ c }: { c: C }) {
           <b className="font-semibold">{c.author?.name}</b>
           <time className="text-ink-3" dateTime={c.createdAt}>{new Date(c.createdAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</time>
           {!editing && (c.mine || c.canDelete) && (
-            <span className="ml-auto flex gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 max-md:opacity-100">
-              {c.mine && <button className="text-xs text-ink-3 hover:text-ink" onClick={() => { setText(c.body); setEditing(true); }}>Edit</button>}
-              {c.canDelete && <button className="text-xs text-ink-3 hover:text-urgent" onClick={() => confirm("Delete this comment?") && start(async () => { setGone(true); await deleteComment(c.id); })}>Delete</button>}
+            <span className="ml-auto flex gap-1 can-hover:opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 max-md:opacity-100">
+              {c.mine && <button className="text-[13px] text-ink-3 hover:text-ink" onClick={() => { setText(c.body); setEditing(true); }}>Edit</button>}
+              {c.canDelete && <button className="text-[13px] text-ink-3 hover:text-urgent" onClick={() => confirm("Delete this comment?") && start(async () => { setGone(true); await deleteComment(c.id); })}>Delete</button>}
             </span>
           )}
         </p>

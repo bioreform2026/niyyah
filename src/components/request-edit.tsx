@@ -21,13 +21,13 @@ export function RequestEdit({ r, team }: { r: R; team: { id: string; name: strin
           <label className="block"><span className="mb-1 block font-medium">Title</span><input className="field" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></label>
           <label className="block"><span className="mb-1 block font-medium">Details</span><textarea rows={4} className="field resize-y" value={f.body ?? ""} onChange={(e) => setF({ ...f, body: e.target.value })} /></label>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <label className="block"><span className="mb-1 block text-xs text-ink-3">Kind</span>
+            <label className="block"><span className="mb-1 block text-[13px] text-ink-3">Kind</span>
               <select className="field" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value as R["type"] })}><option value="update">Update request</option><option value="ticket">Ticket</option></select></label>
-            <label className="block"><span className="mb-1 block text-xs text-ink-3">To</span>
+            <label className="block"><span className="mb-1 block text-[13px] text-ink-3">To</span>
               <select className="field" value={f.toId} onChange={(e) => setF({ ...f, toId: e.target.value })}>{team.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
-            <label className="block"><span className="mb-1 block text-xs text-ink-3">Priority</span>
+            <label className="block"><span className="mb-1 block text-[13px] text-ink-3">Priority</span>
               <select className="field" value={f.priority} onChange={(e) => setF({ ...f, priority: e.target.value as R["priority"] })}><option value="low">Low</option><option value="normal">Normal</option><option value="high">High</option><option value="urgent">Urgent</option></select></label>
-            <label className="block"><span className="mb-1 block text-xs text-ink-3">Needed by</span>
+            <label className="block"><span className="mb-1 block text-[13px] text-ink-3">Needed by</span>
               <input type="date" className="field" value={f.dueDate ?? ""} onChange={(e) => setF({ ...f, dueDate: e.target.value || null })} /></label>
           </div>
           {err && <p className="text-sm text-urgent">{err}</p>}

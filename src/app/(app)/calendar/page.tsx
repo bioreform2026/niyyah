@@ -42,7 +42,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const label = new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(y, m - 1, 1)));
 
   return (
-    <div className="mx-auto max-w-[1300px] px-5 py-6 md:px-8">
+    <div className="mx-auto max-w-[1160px] px-5 py-6 md:px-10 md:py-10">
       <SectionTabs section="tasks" current="/calendar" />
       <PageHeader hideTitle title="Calendar" icon={<CalendarDays />} tone="teal" sub="Due dates for tasks and requests. Drag a task to another day to reschedule it."
         actions={<>

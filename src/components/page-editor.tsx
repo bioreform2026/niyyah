@@ -71,7 +71,7 @@ export function PageEditor({ id, title: initialTitle, content, onDone }: { id: s
         {editor && <Toolbar editor={editor} />}
         <span className="flex-1" />
         {err && <span className="text-[13px] text-urgent" role="alert">{err}</span>}
-        <span className="hidden text-xs text-ink-3 sm:inline">{dirty ? "Unsaved changes" : "No changes"}</span>
+        <span className="hidden text-[13px] text-ink-3 sm:inline">{dirty ? "Unsaved changes" : "No changes"}</span>
         <button className="btn btn-quiet" onClick={() => (!dirty || confirm("Discard your changes?")) && onDone()}>Close</button>
         <button className="btn btn-primary" onClick={save} disabled={pending}>{pending ? "Saving…" : "Update"}</button>
       </div>

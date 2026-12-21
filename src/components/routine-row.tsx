@@ -27,13 +27,13 @@ export function RoutineRow({ r, assignee, partOfDay, kr, canDelete, team, krs, f
       <Repeat size={15} className="flex-none text-ink-3" />
       <div className="min-w-48 flex-1">
         <p className="font-medium">{r.title}</p>
-        <p className="text-xs text-ink-3">{partOfDay}{kr && <>, moves {kr}</>}</p>
+        <p className="text-[13px] text-ink-3">{partOfDay}{kr && <>, moves {kr}</>}</p>
       </div>
       {r.monthDay ? <span className="text-[13px] text-ink-2">Monthly on day {r.monthDay}</span> : (
         <div className="flex gap-1" role="group" aria-label="Days it runs">
           {D.map((l, i) => (
             <button key={i} onClick={() => toggleDay(i)} aria-pressed={state.days.includes(i)} aria-label={DL[i]}
-              className={clsx("h-7 w-7 rounded-full text-xs font-medium", state.days.includes(i) ? "bg-forest text-white" : "border border-line text-ink-3 hover:border-forest/40")}>{l}</button>
+              className={clsx("h-7 w-7 rounded-full text-[13px] font-medium", state.days.includes(i) ? "bg-forest text-on-forest" : "border border-line text-ink-3 hover:border-forest/40")}>{l}</button>
           ))}
         </div>
       )}
@@ -64,12 +64,12 @@ function EditRoutine({ r, team, krs, faith }: { r: Full; team: { id: string; nam
         <div className="space-y-3 px-6 py-3">
           <label className="block"><span className="mb-1 block font-medium">Title</span><input className="field" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></label>
           <div className="grid grid-cols-3 gap-3">
-            <label className="block"><span className="mb-1 block text-xs text-ink-3">Assignee</span><select className="field" value={f.assigneeId} onChange={(e) => setF({ ...f, assigneeId: e.target.value })}>{team.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
-            <label className="block"><span className="mb-1 block text-xs text-ink-3">Part of day</span><select className="field" value={f.block} onChange={(e) => setF({ ...f, block: e.target.value })}><option value="">Anytime</option>{blocks.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-            <label className="block"><span className="mb-1 block text-xs text-ink-3">Priority</span><select className="field" value={f.priority} onChange={(e) => setF({ ...f, priority: e.target.value })}><option value="low">Low</option><option value="normal">Normal</option><option value="high">High</option><option value="urgent">Urgent</option></select></label>
+            <label className="block"><span className="mb-1 block text-[13px] text-ink-3">Assignee</span><select className="field" value={f.assigneeId} onChange={(e) => setF({ ...f, assigneeId: e.target.value })}>{team.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
+            <label className="block"><span className="mb-1 block text-[13px] text-ink-3">Part of day</span><select className="field" value={f.block} onChange={(e) => setF({ ...f, block: e.target.value })}><option value="">Anytime</option>{blocks.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+            <label className="block"><span className="mb-1 block text-[13px] text-ink-3">Priority</span><select className="field" value={f.priority} onChange={(e) => setF({ ...f, priority: e.target.value })}><option value="low">Low</option><option value="normal">Normal</option><option value="high">High</option><option value="urgent">Urgent</option></select></label>
           </div>
-          <label className="block"><span className="mb-1 block text-xs text-ink-3">Key result</span><select className="field" value={f.keyResultId} onChange={(e) => setF({ ...f, keyResultId: e.target.value })}><option value="">None</option>{krs.map((k) => <option key={k.id} value={k.id}>{k.quarter} · {k.title}</option>)}</select></label>
-          <p className="text-xs text-ink-3">Changes apply from the next day it runs. Tasks it already created stay as they are.</p>
+          <label className="block"><span className="mb-1 block text-[13px] text-ink-3">Key result</span><select className="field" value={f.keyResultId} onChange={(e) => setF({ ...f, keyResultId: e.target.value })}><option value="">None</option>{krs.map((k) => <option key={k.id} value={k.id}>{k.quarter} · {k.title}</option>)}</select></label>
+          <p className="text-[13px] text-ink-3">Changes apply from the next day it runs. Tasks it already created stay as they are.</p>
         </div>
         <div className="flex justify-end gap-2 px-6 pb-5 pt-3">
           <button className="btn btn-quiet" onClick={() => setOpen(false)}>Cancel</button>

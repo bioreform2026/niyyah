@@ -94,6 +94,8 @@ export const keyResults = pgTable("key_results", {
   title: text("title").notNull(),
   ownerId: uuid("owner_id").notNull().references(() => users.id),
   creatorId: uuid("creator_id").references(() => users.id),
+  /** how much this key result counts toward its objective (1 = normal) */
+  weight: doublePrecision("weight").notNull().default(1),
   metric: metricEnum("metric").notNull().default("number"),
   startValue: doublePrecision("start_value").notNull().default(0),
   targetValue: doublePrecision("target_value").notNull().default(100),

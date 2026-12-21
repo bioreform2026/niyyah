@@ -77,22 +77,19 @@ export function Subtasks({ parentId, parentDone, items, team, today, canEdit, ch
   };
 
   return (
-    <section aria-labelledby="sub-h" className="mt-6 rounded-lg border border-line bg-surface">
-      <div className="flex items-center gap-3 border-b border-line px-4 py-3">
-        <ProgressRing value={pct} size={44} />
-        <div className="min-w-0 flex-1">
-          <h2 id="sub-h" className="text-[16px]">Sub-tasks</h2>
-          <p className="text-[13px] text-ink-3">{total ? `${done} of ${total} steps done` : "Break this into smaller pieces anyone can pick up"}</p>
-        </div>
+    <section aria-labelledby="sub-h" className="mt-10">
+      <div className="flex items-center gap-3 border-b border-line pb-2">
+        <h2 id="sub-h" className="text-[19px] font-semibold tracking-[-0.02em]">Sub-tasks</h2>
+        <span className="text-[15px] text-ink-3">{total ? `${done} of ${total} done` : "Break this into pieces anyone can pick up"}</span>
+        {total > 0 && <span className="ml-auto h-1 w-28 overflow-hidden rounded-full bg-line" aria-hidden><span className="block h-full rounded-full bg-success transition-[width] duration-500" style={{ width: `${pct * 100}%` }} /></span>}
       </div>
-      <div className="h-1 bg-line-2" aria-hidden><div className="h-full bg-[#1E9E6A] transition-[width] duration-500" style={{ width: `${pct * 100}%` }} /></div>
-      <ul className="py-1">
+      <ul>
         {list.map((s) => {
           const who = s.assigneeId ? byId.get(s.assigneeId) : undefined;
           return (
             <li key={s.taskId} draggable={canEdit && !editing} onDragStart={() => setDrag(s.taskId)} onDragOver={(e) => e.preventDefault()} onDrop={() => dropOn(s.taskId)}
-              className={clsx("group flex min-h-11 items-center gap-2 px-2 md:min-h-10", drag === s.taskId && "opacity-40")}>
-              {canEdit && <GripVertical size={14} className="flex-none cursor-grab text-ink-3/50 opacity-0 group-hover:opacity-100" aria-hidden />}
+              className={clsx("group flex min-h-12 items-center gap-2.5 border-b border-line-2", drag === s.taskId && "opacity-40")}>
+              {canEdit && <GripVertical size={14} className="flex-none cursor-grab text-ink-3/50 can-hover:opacity-0 group-hover:opacity-100" aria-hidden />}
               <button className="check relative before:absolute before:-inset-3 before:content-['']" data-done={s.done} disabled={!s.mine || s.taskId.startsWith("tmp")} title={s.mine ? undefined : "Only the person who made it or the person doing it can tick this"} onClick={() => toggle(s)} aria-label={s.done ? "Mark as not done" : "Mark as done"}>
                 {s.done && <Check size={12} strokeWidth={3} />}
               </button>
@@ -102,7 +99,7 @@ export function Subtasks({ parentId, parentDone, items, team, today, canEdit, ch
               ) : s.number ? (
                 <Link href={`/tasks/${s.number}`} className={clsx("min-w-0 flex-1 truncate hover:underline", s.done && "text-ink-3 line-through decoration-ink-3/50")}>{s.title}</Link>
               ) : <span className="min-w-0 flex-1 truncate text-ink-3">{s.title}</span>}
-              {s.dueLabel && <span className={clsx("flex-none text-xs", s.overdue && !s.done ? "font-medium text-urgent" : "text-ink-3")}>{s.dueLabel}</span>}
+              {s.dueLabel && <span className={clsx("flex-none text-[13px]", s.overdue && !s.done ? "font-medium text-urgent" : "text-ink-3")}>{s.dueLabel}</span>}
               <label className="relative flex-none cursor-pointer" title={who ? `Assigned to ${who.name}` : "Unassigned"}>
                 <Avatar user={who} size={22} />
                 {s.mine && <select className="absolute inset-0 opacity-0" value={s.assigneeId ?? ""} onChange={(e) => reassign(s, e.target.value)} aria-label="Assignee">
@@ -110,7 +107,7 @@ export function Subtasks({ parentId, parentDone, items, team, today, canEdit, ch
                 </select>}
               </label>
               {s.mine && !s.taskId.startsWith("tmp") && (
-                <span className="flex flex-none gap-0.5 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100">
+                <span className="flex flex-none gap-0.5 can-hover:opacity-0 group-hover:opacity-100 md:focus-within:opacity-100">
                   <button className="btn btn-quiet h-7 w-7 px-0" onClick={() => setEditing(s.taskId)} aria-label={`Rename ${s.title}`}><Pencil size={13} /></button>
                   <button className="btn btn-quiet h-7 w-7 px-0 hover:text-urgent" onClick={() => remove(s)} aria-label={`Delete ${s.title}`}><Trash2 size={13} /></button>
                 </span>

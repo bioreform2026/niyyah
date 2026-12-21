@@ -18,10 +18,10 @@ export function NotifLink({ id, href, unread, children }: { id: string; href: st
   const router = useRouter();
   const [, start] = useTransition();
   return (
-    <div className="group flex items-center border-b border-line-2 last:border-0 hover:bg-line-2/60">
+    <div className="group -mx-2 flex items-center rounded-[10px] border-b border-line-2 hover:bg-surface-2">
       <a href={href} onClick={(e) => { e.preventDefault(); start(async () => { if (unread) await markRead(id); router.push(href); }); }}
-        className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3">{children}</a>
-      <button className="btn btn-quiet mr-2 h-7 w-7 flex-none px-0 md:opacity-0 md:group-hover:opacity-100 md:focus:opacity-100" aria-label="Dismiss" onClick={() => start(() => clearNotifications(id))}><X size={14} /></button>
+        className="flex min-h-16 min-w-0 flex-1 items-center gap-3.5 px-2 py-3">{children}</a>
+      <button className="btn btn-quiet mr-1 h-9 w-9 flex-none px-0 can-hover:opacity-0 group-hover:opacity-100 md:focus:opacity-100" aria-label="Dismiss" onClick={() => start(() => clearNotifications(id))}><X size={14} /></button>
     </div>
   );
 }

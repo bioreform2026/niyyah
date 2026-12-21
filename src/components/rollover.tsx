@@ -1,15 +1,28 @@
 "use client";
-import { useTransition } from "react";
-import { CalendarClock } from "lucide-react";
+import { useState, useTransition } from "react";
+import { ChevronRight, History } from "lucide-react";
 import { rollOverdue } from "@/lib/actions";
+import { toast } from "./ui";
 
-export function Rollover({ count }: { count: number }) {
+/** Work from earlier days, kept calm: a short line you can open, with two ways to deal with it at once. */
+export function Rollover({ count, children }: { count: number; children: React.ReactNode }) {
   const [pending, start] = useTransition();
+  const [open, setOpen] = useState(false);
+  const run = (mode: "today" | "spread") => start(async () => { await rollOverdue(mode); toast({ text: mode === "today" ? `${count} moved to today` : `${count} spread over the next few days` }); });
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-[#F1D6A6] bg-dawn-soft px-3 py-2.5 sm:flex-row sm:items-center sm:gap-3">
-      <CalendarClock size={17} className="text-warn-text" />
-      <p className="flex-1 text-ink-2"><b className="font-medium text-ink">{count} overdue</b> from earlier days. Move them to today, or open each to reschedule.</p>
-      <button className="btn btn-line h-7 text-[13px]" disabled={pending} onClick={() => start(() => rollOverdue())}>{pending ? "Moving…" : "Move all to today"}</button>
-    </div>
+    <section className="rounded-lg border border-line bg-surface" aria-label="From earlier days">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
+        <button className="flex min-h-10 flex-1 items-center gap-2 text-left" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          <History size={17} className="text-ink-3" />
+          <span><b className="font-semibold">{count} from earlier days</b> <span className="text-ink-3">still open</span></span>
+          <ChevronRight size={16} className={`text-ink-3 transition-transform ${open ? "rotate-90" : ""}`} />
+        </button>
+        <div className="flex gap-2">
+          <button className="btn btn-line h-9 text-[14px]" disabled={pending} onClick={() => run("spread")}>Spread over the week</button>
+          <button className="btn btn-line h-9 text-[14px]" disabled={pending} onClick={() => run("today")}>All to today</button>
+        </div>
+      </div>
+      {open && <div className="border-t border-line-2 p-1">{children}</div>}
+    </section>
   );
 }

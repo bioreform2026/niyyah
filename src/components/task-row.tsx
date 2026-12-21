@@ -58,49 +58,58 @@ export function TaskRow({ t }: { t: RowTask }) {
   };
 
   return (
-    <div className="relative overflow-hidden rounded-sm">
+    <div className="relative overflow-hidden rounded-[10px]">
       {/* what the swipe reveals */}
-      <div aria-hidden className={clsx("absolute inset-0 flex items-center px-4 text-[13px] font-semibold text-white", dx > 0 ? "justify-start bg-success-bold" : "justify-end bg-[#0A6B52]", dx === 0 && "hidden")}>
+      <div aria-hidden className={clsx("absolute inset-0 flex items-center rounded-[10px] px-4 text-[14px] font-semibold text-white", dx > 0 ? "justify-start bg-success" : "justify-end bg-ink-2", dx === 0 && "hidden")}>
         {dx > 0 ? <><Check size={16} className="mr-1.5" />{done ? "Not done" : "Done"}</> : <>Snooze<AlarmClock size={16} className="ml-1.5" /></>}
       </div>
       <div
-        className={clsx("group relative flex min-h-11 items-center gap-3 bg-surface px-2 py-1.5 hover:bg-[#F6F9F7] md:min-h-10", done && "text-ink-3", dx === 0 && "transition-transform duration-150")}
+        className={clsx("group relative -mx-2 flex min-h-[52px] items-center gap-3.5 rounded-[10px] bg-paper px-2 py-2 text-[15px] hover:bg-surface-2", done && "text-ink-3", dx === 0 && "transition-transform duration-150")}
         style={{ transform: dx ? `translateX(${dx}px)` : undefined }}
         onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={() => { setDx(0); touch.current = null; }}>
-        <button className="check before:absolute before:-inset-3 before:content-[''] relative" data-done={done} aria-label={done ? "Mark as not done" : "Mark as done"} disabled={t.readOnly} title={t.readOnly ? "Only the person who made it or the person doing it can tick this" : undefined} onClick={toggle}>
+        <button className="check before:absolute before:-inset-3 before:content-[''] relative" data-done={done} data-doing={t.status === "doing" && !done} aria-label={done ? "Mark as not done" : "Mark as done"} disabled={t.readOnly} title={t.readOnly ? "Only the person who made it or the person doing it can tick this" : undefined} onClick={toggle}>
           {done && <Check size={12} strokeWidth={3} />}
         </button>
-        <Link href={`/tasks/${t.number}`} className="flex min-w-0 flex-1 items-center gap-2">
-          <span className={clsx("truncate transition-colors", done && "line-through decoration-ink-3/50")}>{t.title}</span>
-          {t.repeat && <Repeat size={12} className="flex-none text-ink-3" aria-label="Routine" />}
-          {t.status === "doing" && !done && <span className="lozenge lz-inprogress flex-none">In progress</span>}
-        </Link>
-        <div className="flex flex-none items-center gap-2.5 text-xs text-ink-3">
-          {t.checklist && t.checklist.total > 0 && (
-            <span className="flex items-center gap-1 tabular-nums" title={`${t.checklist.done} of ${t.checklist.total} steps done`}>
-              <ProgressRing value={t.checklist.done / t.checklist.total} size={16} stroke={2.5} showPct={false} />
-              <span className={clsx(t.checklist.done === t.checklist.total && "text-[#1F6B47]")}>{t.checklist.done}/{t.checklist.total}</span>
+        <Link href={`/tasks/${t.number}`} className="flex min-w-0 flex-1 flex-col py-0.5 md:flex-row md:items-center md:gap-2">
+          <span className="flex min-w-0 items-center gap-2">
+            <span className={clsx("line-clamp-2 transition-colors md:truncate", done && "line-through decoration-ink-3/50")}>{t.title}</span>
+            {t.repeat && <Repeat size={12} className="flex-none text-ink-3" aria-label="Routine" />}
+            {t.status === "doing" && !done && <span className="sr-only">(in progress)</span>}
+          </span>
+          {/* phones: the details go under the title instead of squeezing it */}
+          {(t.dueLabel || (t.checklist && t.checklist.total > 0) || t.meta) && (
+            <span className="mt-0.5 flex items-center gap-2 text-[13px] text-ink-3 md:hidden">
+              {t.dueLabel && <span className={clsx(t.overdue && !done && "font-medium text-warn-text")}>{t.dueLabel}</span>}
+              {t.checklist && t.checklist.total > 0 && <span className="tabular-nums">{t.checklist.done}/{t.checklist.total} steps</span>}
+              {t.meta && <span className="truncate">{t.meta}</span>}
             </span>
           )}
-          {t.meta && <span className="hidden sm:inline">{t.meta}</span>}
-          {t.kr && <span className="hidden max-w-44 items-center gap-1 truncate rounded-sm bg-line-2 px-1.5 leading-5 text-ink-2 md:inline-flex" title={t.kr}><Target size={11} className="flex-none text-forest" /><span className="truncate">{t.kr}</span></span>}
-          {t.dueLabel && <span className={clsx(t.overdue && !done && "font-medium text-urgent")}>{t.dueLabel}</span>}
+        </Link>
+        <div className="flex flex-none items-center gap-3 text-[14px] text-ink-3">
+          {t.checklist && t.checklist.total > 0 && (
+            <span className="hidden items-center gap-1 tabular-nums md:flex" title={`${t.checklist.done} of ${t.checklist.total} steps done`}>
+              <ProgressRing value={t.checklist.done / t.checklist.total} size={16} stroke={2.5} showPct={false} />
+              <span className={clsx(t.checklist.done === t.checklist.total && "text-success")}>{t.checklist.done}/{t.checklist.total}</span>
+            </span>
+          )}
+          {t.meta && <span className="hidden max-w-48 truncate md:inline">{t.meta}</span>}
+          {t.kr && <span className="hidden max-w-44 items-center gap-1.5 truncate text-ink-3 lg:inline-flex" title={`Key result: ${t.kr}`}><Target size={13} className="flex-none" /><span className="truncate">{t.kr}</span></span>}
+          {t.dueLabel && <span className={clsx("hidden md:inline", t.overdue && !done && "font-medium text-warn-text")}>{t.dueLabel}</span>}
           {t.priority !== "normal" && <PriorityIcon p={t.priority} />}
           {t.showAssignee && <Avatar user={t.assignee} size={20} />}
           {!done && !t.readOnly && (
-            <div className="hidden md:block">
+            <div>
               <Menu label="Snooze" trigger={({ toggle: open }) => (
-                <button className="btn btn-quiet h-6 w-6 px-0 opacity-0 focus:opacity-100 group-hover:opacity-100" aria-label="Snooze" title="Snooze" onClick={open}><AlarmClock size={14} /></button>
+                <button className="btn btn-quiet h-9 w-9 px-0 can-hover:h-7 can-hover:w-7 can-hover:opacity-0 focus:opacity-100 group-hover:opacity-100" aria-label="Snooze" title="Snooze" onClick={open}><AlarmClock size={15} /></button>
               )}>
                 {(close) => SNOOZE.map(([k, l]) => <MenuItem key={k} onClick={() => { close(); snooze(k); }}>{l}</MenuItem>)}
               </Menu>
             </div>
           )}
-          <span className="hidden w-12 text-right text-ink-3/80 lg:inline">BR-{t.number}</span>
         </div>
       </div>
       {tray && (
-        <div className="flex gap-1.5 overflow-x-auto bg-[#E1F3EC] px-2 py-2" role="group" aria-label="Snooze until">
+        <div className="flex gap-1.5 overflow-x-auto bg-sage px-2 py-2" role="group" aria-label="Snooze until">
           {SNOOZE.map(([k, l]) => <button key={k} className="chip" onClick={() => snooze(k)}>{l}</button>)}
           <button className="chip" onClick={() => setTray(false)}>Cancel</button>
         </div>

@@ -14,7 +14,7 @@ export async function goalTree(quarter: string, scope: SQL): Promise<GObj[]> {
   return objs.map((o) => ({
     id: o.id, title: o.title, ownerId: o.ownerId, parentId: o.parentId,
     krs: krs.filter((k) => k.objectiveId === o.id).map((k) => ({
-      id: k.id, title: k.title, metric: k.metric, start: k.startValue, target: k.targetValue, current: k.currentValue, unit: k.unit, ownerId: k.ownerId,
+      id: k.id, title: k.title, metric: k.metric, start: k.startValue, target: k.targetValue, current: k.currentValue, unit: k.unit, ownerId: k.ownerId, weight: k.weight,
       tasks: linked.filter((t) => t.keyResultId === k.id && !t.parentId).map((t) => ({
         id: t.id, number: t.number, title: t.title, done: t.status === "done", assigneeId: t.assigneeId, creatorId: t.creatorId,
         subs: subs.filter((s) => s.parentId === t.id).map((s) => ({ id: s.id, number: s.number, title: s.title, done: s.status === "done", assigneeId: s.assigneeId, creatorId: s.creatorId })),

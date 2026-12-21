@@ -89,7 +89,7 @@ export function PushNudge() {
   if (hidden || !(state === "off" || state === "ios-install")) return null;
   const dismiss = () => { try { localStorage.setItem("niyyah:push-nudge", "x"); } catch {} setHidden(true); };
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-md border border-forest/20 bg-sage px-3 py-2">
+    <div className="flex flex-wrap items-center gap-3 rounded-[14px] bg-surface-2 px-4 py-3.5">
       <Bell size={16} className="text-forest" />
       <p className="min-w-52 flex-1 text-ink-2">
         {state === "ios-install" ? <>Get a ping when someone assigns you work or asks for an update. On iPhone, tap <Share size={13} className="inline" /> then Add to Home Screen first.</>

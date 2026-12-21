@@ -21,7 +21,7 @@ export function TaskHeader({ t, canDelete, canEdit }: { t: T; canDelete: boolean
       <div className="flex items-start gap-3">
         <textarea value={title} rows={1} readOnly={!canEdit} onChange={(e) => setTitle(e.target.value)} onBlur={() => title.trim() && title !== t.title && save({ title: title.trim() })}
         onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), (e.target as HTMLTextAreaElement).blur())}
-        className="min-w-0 flex-1 resize-none bg-transparent font-display text-[24px] leading-7 leading-tight outline-none [field-sizing:content]" aria-label="Title" />
+        className="min-w-0 flex-1 resize-none bg-transparent font-display text-[28px] font-semibold leading-[34px] tracking-[-0.03em] outline-none [field-sizing:content] md:text-[32px] md:leading-[38px]" aria-label="Title" />
         {canDelete && <button className="btn btn-quiet h-7 flex-none px-2 text-[13px]" onClick={() => confirm("Delete this task? This can't be undone.") && start(() => deleteTask(t.id))}><Trash2 size={14} /> Delete</button>}
       </div>
       <textarea value={desc} readOnly={!canEdit} onChange={(e) => setDesc(e.target.value)} onBlur={() => desc !== (t.description ?? "") && save({ description: desc })}
@@ -48,7 +48,7 @@ export function TaskProps({ t: server, ownerName, subHours = 0, team, krs, proje
       <div className="grid grid-cols-3 gap-1 rounded-md bg-line-2 p-1" role="radiogroup" aria-label="Status">
         {([["todo", "To do"], ["doing", "In progress"], ["done", "Done"]] as const).map(([s, l]) => (
           <button key={s} role="radio" aria-checked={t.status === s} onClick={() => save({ status: s })}
-            className={clsx("flex items-center justify-center gap-1 rounded-sm px-2 py-1.5 text-[13px] font-medium", t.status === s ? (s === "done" ? "bg-success-bold text-white" : s === "doing" ? "bg-forest text-white" : "bg-surface text-ink shadow-[var(--shadow-raised)]") : "text-ink-2 hover:bg-line-2")}>
+            className={clsx("flex items-center justify-center gap-1 rounded-sm px-2 py-1.5 text-[13px] font-medium", t.status === s ? (s === "done" ? "bg-success-bold text-on-forest" : s === "doing" ? "bg-forest text-on-forest" : "bg-surface text-ink shadow-[var(--shadow-raised)]") : "text-ink-2 hover:bg-line-2")}>
             {s === "done" && t.status === "done" && <Check size={13} />}{l}
           </button>
         ))}
@@ -100,7 +100,7 @@ export function TaskProps({ t: server, ownerName, subHours = 0, team, krs, proje
 }
 
 function Prop({ label, children }: { label: string; children: React.ReactNode }) {
-  return <label className="block"><span className="mb-1 block text-xs text-ink-3">{label}</span>{children}</label>;
+  return <label className="block"><span className="mb-1 block text-[13px] text-ink-3">{label}</span>{children}</label>;
 }
 
 
@@ -121,7 +121,7 @@ function TimeSpent({ id, hours: server, subHours }: { id: string; hours: number;
   };
   return (
     <div>
-      <span className="mb-1 block text-xs text-ink-3">Time spent</span>
+      <span className="mb-1 block text-[13px] text-ink-3">Time spent</span>
       <div className="flex items-center gap-2">
         {editing ? (
           <input autoFocus inputMode="decimal" className="field h-9 w-20 py-0" value={draft} aria-label="Total hours"

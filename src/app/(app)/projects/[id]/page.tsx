@@ -40,13 +40,13 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
 
 
   return (
-    <div className="mx-auto max-w-[1100px] px-5 py-6 md:px-8">
+    <div className="mx-auto max-w-[1160px] px-5 py-6 md:px-10 md:py-10">
       <PageHeader crumbs={[{ label: "Projects", href: "/projects" }, { label: p.name }]}
         title={<span className="flex items-center gap-3"><span className="h-7 w-7 flex-none rounded-md" style={{ background: p.color }} />{p.name}</span>}
         sub={<span className="flex flex-wrap items-center gap-3"><Lozenge tone={tone}>{label}</Lozenge><span className="flex items-center gap-1.5"><Avatar user={byId.get(p.leadId)} size={18} /> Led by {byId.get(p.leadId)?.name}</span>{p.targetDate && <span>Target {prettyDate(p.targetDate, today)}</span>}</span>}
         actions={<>
           {canEdit && <EditProject p={{ id: p.id, name: p.name, description: p.description ?? "", leadId: p.leadId, color: p.color, status: p.status as "active", targetDate: p.targetDate ?? "" }} team={team} />}
-          <ComposeButton kind="task" defaults={{ projectId: p.id }} className="btn btn-primary"><Plus size={16} /> Add task</ComposeButton>
+          <ComposeButton kind="task" defaults={{ projectId: p.id }} className="btn btn-line"><Plus size={16} /> Add task</ComposeButton>
         </>} />
       {p.description && <p className="mb-6 max-w-[70ch] whitespace-pre-wrap text-ink-2">{p.description}</p>}
       <div className="mb-8 max-w-md"><div className="mb-1 flex justify-between text-[13px]"><span className="text-ink-2">{done} of {total} tasks done</span><span className="font-semibold">{total ? Math.round((done / total) * 100) : 0}%</span></div><ProgressBar value={total ? done / total : 0} /></div>
@@ -57,7 +57,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
           {tasks.length ? (["doing", "todo", "done"] as const).map((s) => {
             const list = tasks.filter((t) => t.status === s);
             if (!list.length) return null;
-            return <div key={s} className="mb-4"><p className="mb-1 px-2 text-xs font-semibold text-ink-3">{s === "doing" ? "In progress" : s === "todo" ? "To do" : "Done in the last 30 days"}</p>{list.map((t) => <TaskRow key={t.id} t={row(t)} />)}</div>;
+            return <div key={s} className="mb-4"><p className="mb-1 px-2 text-[13px] font-semibold text-ink-3">{s === "doing" ? "In progress" : s === "todo" ? "To do" : "Done in the last 30 days"}</p>{list.map((t) => <TaskRow key={t.id} t={row(t)} />)}</div>;
           }) : <Empty scene="tasks" title="No tasks in this project yet">Add the first one with Add task.</Empty>}
         </section>
         <aside aria-labelledby="pp-h">

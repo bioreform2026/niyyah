@@ -159,7 +159,7 @@ export function Composer({ me, team, krs, projects }: { me: Me; team: Member[]; 
         <div className="px-4 pb-2 pt-3 md:px-6">
           <input ref={titleRef} autoFocus value={f.title} onChange={(e) => set({ title: e.target.value })} enterKeyHint="done" autoComplete="off"
             placeholder={placeholder} aria-label="Title" aria-describedby="qa-hint"
-            className="w-full bg-transparent text-[19px] font-medium outline-none placeholder:text-ink-3/70 bare-input" />
+            className="w-full bg-transparent text-[24px] font-semibold tracking-[-0.025em] outline-none placeholder:text-ink-3/60 bare-input" />
 
           <p className="mt-1 min-h-5 truncate text-[12px] text-ink-3" aria-live="polite" id="qa-hint">
             {p.found.length ? <>Saves as <b className="font-semibold text-ink-2">{p.title || "…"}</b></> : !f.title ? <>Try “{example}”</> : null}
@@ -255,7 +255,7 @@ export function Composer({ me, team, krs, projects }: { me: Me; team: Member[]; 
           </p>
           <button className="btn btn-primary ml-auto h-10 px-5 md:h-8 md:px-3" onClick={() => submit(false)} disabled={pending}>
             {pending ? "Adding…" : kind === "task" ? (repeat !== "none" ? "Add routine" : "Add task") : f.reqType === "update" ? "Send request" : "Raise ticket"}
-            <kbd className="hidden border-white/30 bg-white/10 text-white/80 md:inline">↵</kbd>
+            <kbd className="hidden border-white/30 bg-white/10 text-on-forest/80 md:inline">↵</kbd>
           </button>
         </div>
       </div>
@@ -266,7 +266,7 @@ export function Composer({ me, team, krs, projects }: { me: Me; team: Member[]; 
 /** Small × on a chip whose value came from the typed words: keeps those words in the title instead. */
 function Unparse({ k, text, onClick }: { k: string; text: string; onClick: () => void }) {
   return (
-    <button type="button" data-k={k} className="relative z-10 -mr-1.5 grid h-5 w-5 place-items-center rounded-sm hover:bg-[#C5E9DA]" aria-label={`Keep “${text}” in the title`}
+    <button type="button" data-k={k} className="relative z-10 -mr-1.5 grid h-5 w-5 place-items-center rounded-sm hover:bg-sage" aria-label={`Keep “${text}” in the title`}
       onClick={(e) => { e.preventDefault(); e.stopPropagation(); onClick(); }}><X size={11} /></button>
   );
 }
@@ -278,7 +278,7 @@ function Chip({ on, onClick, children }: { on?: boolean; onClick: () => void; ch
 function Field({ label, children, wide }: { label: React.ReactNode; children: React.ReactNode; wide?: boolean }) {
   return (
     <label className={clsx("block", wide && "col-span-2 sm:col-span-3")}>
-      <span className="mb-1 flex items-center gap-1.5 text-xs text-ink-3">{label}</span>
+      <span className="mb-1 flex items-center gap-1.5 text-[13px] text-ink-3">{label}</span>
       {children}
     </label>
   );

@@ -28,11 +28,11 @@ export function Checklist({ taskId, items, canEdit = true }: { taskId: string; i
   return (
     <section aria-labelledby="cl-h" className="mt-6">
       <div className="mb-2 flex items-center gap-3">
-        <h2 id="cl-h" className="text-[15px] font-semibold">Checklist</h2>
+        <h2 id="cl-h" className="text-[19px] font-semibold tracking-[-0.02em]">Checklist</h2>
         {list.length > 0 && (
           <>
             <div className="h-1.5 w-28 overflow-hidden rounded-full bg-line-2"><div className="h-full bg-forest transition-[width]" style={{ width: `${(done / list.length) * 100}%` }} /></div>
-            <span className="text-xs text-ink-3">{done} of {list.length}</span>
+            <span className="text-[13px] text-ink-3">{done} of {list.length}</span>
           </>
         )}
       </div>
@@ -44,7 +44,7 @@ export function Checklist({ taskId, items, canEdit = true }: { taskId: string; i
               {i.done && <Check size={11} strokeWidth={3} />}
             </button>
             <StepText item={i} />
-            <button aria-label={`Remove ${i.text}`} className="btn btn-quiet h-6 px-1 opacity-0 group-hover:opacity-100 focus:opacity-100"
+            <button aria-label={`Remove ${i.text}`} className="btn btn-quiet h-6 px-1 can-hover:opacity-0 group-hover:opacity-100 focus:opacity-100"
               onClick={() => !i.id.startsWith("tmp") && start(async () => { apply({ type: "remove", id: i.id }); await deleteChecklistItem(i.id); })}><X size={13} /></button>
           </li>
         ))}

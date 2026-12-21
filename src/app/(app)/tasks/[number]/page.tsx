@@ -64,7 +64,7 @@ export default async function TaskPage({ params }: { params: Promise<{ number: s
   }));
 
   return (
-    <div className="mx-auto max-w-[1100px] px-5 py-6 md:px-8">
+    <div className="mx-auto max-w-[1160px] px-5 py-6 md:px-10 md:py-10">
       <nav aria-label="Breadcrumb" className="mb-3 flex flex-wrap items-center gap-1 text-[13px] text-ink-3">
         {project ? <><Link href="/projects" className="hover:text-ink hover:underline">Projects</Link><span aria-hidden>/</span><Link href={`/projects/${project.id}`} className="hover:text-ink hover:underline">{project.name}</Link></>
           : <Link href="/tasks" className="hover:text-ink hover:underline">Tasks</Link>}
@@ -75,9 +75,8 @@ export default async function TaskPage({ params }: { params: Promise<{ number: s
         <div className="min-w-0">
           <TaskHeader t={t} canDelete={canEdit} canEdit={canEdit} />
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <Lozenge tone={t.status === "done" ? "success" : t.status === "doing" ? "inprogress" : "default"}>{STATUS[t.status]}</Lozenge>
-            {project && <Link href={`/projects/${project.id}`} className="flex items-center gap-1 rounded-sm bg-line-2 px-1.5 text-[13px] leading-6 text-ink-2 hover:text-forest"><FolderKanban size={13} />{project.name}</Link>}
-            {kr && <Link href={`/okrs?q=${kr.quarter}#kr-${kr.id}`} className="flex items-center gap-1 rounded-sm bg-line-2 px-1.5 text-[13px] leading-6 text-ink-2 hover:text-forest"><Target size={13} />{kr.title}</Link>}
+            {project && <Link href={`/projects/${project.id}`} className="chip h-8"><FolderKanban size={13} />{project.name}</Link>}
+            {kr && <Link href={`/goals?q=${kr.quarter}#kr-${kr.id}`} className="chip h-8"><Target size={13} />{kr.title}</Link>}
           </div>
           {!t.parentId && (
             <Subtasks parentId={t.id} parentDone={t.status === "done"} today={today} canEdit={canEdit}
@@ -108,7 +107,7 @@ export default async function TaskPage({ params }: { params: Promise<{ number: s
         </div>
         <aside className="lg:sticky lg:top-16 lg:self-start">
           <TaskProps t={t} ownerName={taskEditors(t).map((id) => byId.get(id)?.name.split(" ")[0]).filter(Boolean).join(" or ")} subHours={subs.reduce((a, x) => a + x.hours, 0)} team={active} krs={krs} projects={projects} faith={me.faithMode} meId={me.id} canEdit={canEdit} />
-          <p className="mt-5 flex items-center gap-2 text-xs text-ink-3"><Avatar user={creator} size={18} /> Created by {creator?.name} on {t.createdAt.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</p>
+          <p className="mt-5 flex items-center gap-2 text-[13px] text-ink-3"><Avatar user={creator} size={18} /> Created by {creator?.name} on {t.createdAt.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</p>
         </aside>
       </div>
     </div>

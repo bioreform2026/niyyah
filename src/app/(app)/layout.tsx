@@ -12,9 +12,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const today = todayIn(me.timezone);
   const [team, krs, projects, inbox, reqs, requireMfa] = await Promise.all([getTeam(), getKrOptions(), getProjects(), unreadCount(me.id), openRequestCount(me.id), me.mfaEnabledAt ? false : getSetting("requireMfa")]);
   if (requireMfa) redirect("/secure");
-  const prayers = me.faithMode
-    ? [...dayBlocks(me, today), ...dayBlocks(me, addDays(today, 1))].map((b) => ({ name: b.label, at: b.start.toISOString() }))
-    : [];
+  // the day's parts (prayer times, or plain morning/afternoon/evening without faith features) drive the colours
+  const prayers = [...dayBlocks(me, addDays(today, -1)), ...dayBlocks(me, today), ...dayBlocks(me, addDays(today, 1))]
+    .map((b) => ({ id: b.id, name: b.label, at: b.start.toISOString() }));
   return (
     <AppShell
       me={{ id: me.id, name: me.name, color: me.color, role: me.role, faithMode: me.faithMode, today, timezone: me.timezone }}

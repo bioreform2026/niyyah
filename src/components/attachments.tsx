@@ -36,7 +36,7 @@ export function Attachments({ parentType, parentId, items, canUpload = true }: {
   return (
     <section aria-labelledby={`att-${parentId}`} className="mt-6">
       <div className="mb-2 flex items-center gap-2">
-        <h2 id={`att-${parentId}`} className="text-[16px]">Attachments</h2>
+        <h2 id={`att-${parentId}`} className="text-[19px] font-semibold tracking-[-0.02em]">Files</h2>
         {items.length > 0 && <span className="text-ink-3">{items.length}</span>}
         {canUpload && (
           <button className="btn btn-quiet ml-auto h-7 px-2 text-[13px]" onClick={() => input.current?.click()} disabled={!!busy}>
@@ -57,9 +57,9 @@ export function Attachments({ parentType, parentId, items, canUpload = true }: {
                 : <span className="grid h-10 w-10 flex-none place-items-center rounded-sm bg-line-2 text-ink-2">{a.contentType === "application/pdf" ? <FileText size={18} /> : a.contentType?.startsWith("image/") ? <ImageIcon size={18} /> : <Paperclip size={18} />}</span>}
               <a href={`/api/files/${a.id}`} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1">
                 <span className="block truncate font-medium text-forest hover:underline">{a.name}</span>
-                <span className="block text-xs text-ink-3">{size(a.size)}{a.by && `, ${a.by}`}</span>
+                <span className="block text-[13px] text-ink-3">{size(a.size)}{a.by && `, ${a.by}`}</span>
               </a>
-              {a.canDelete && <button aria-label={`Remove ${a.name}`} className="btn btn-quiet h-7 px-1.5 opacity-0 group-hover:opacity-100 focus:opacity-100 max-md:opacity-100"
+              {a.canDelete && <button aria-label={`Remove ${a.name}`} className="btn btn-quiet h-7 px-1.5 can-hover:opacity-0 group-hover:opacity-100 focus:opacity-100"
                 onClick={() => confirm(`Remove ${a.name}?`) && start(() => deleteAttachment(a.id))}><Trash2 size={14} /></button>}
             </li>
           ))}

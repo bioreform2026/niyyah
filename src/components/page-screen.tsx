@@ -49,7 +49,7 @@ export function PageScreen({ page, startEditing, canArchive, versions, parents, 
                 <li key={v.id} className="flex items-center gap-3 py-2.5">
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-medium">{v.title}</p>
-                    <p className="text-xs text-ink-3">v{versions.length - i}, {v.by}, {new Date(v.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</p>
+                    <p className="text-[13px] text-ink-3">v{versions.length - i}, {v.by}, {new Date(v.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</p>
                   </div>
                   <button className="btn btn-line h-7 text-[13px]" disabled={pending} onClick={() => confirm("Restore this version? The current version is kept in history.") && start(async () => { await restorePageVersion(v.id); setHistory(false); })}>Restore</button>
                 </li>

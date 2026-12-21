@@ -1,5 +1,6 @@
 import { PageHeader } from "@/components/page-header";
-import { Settings as SettingsIcon } from "lucide-react";
+import Link from "next/link";
+import { LookSettings } from "@/components/look-settings";
 import { Fragment } from "react";
 import { and, desc, eq, gt, isNotNull, isNull } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -26,8 +27,9 @@ function deviceName(ua: string | null) {
   return `${app} on ${os}`;
 }
 
-export default async function SettingsPage() {
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ s?: string }> }) {
   const me = await requireUser();
+  const want = (await searchParams).s;
   const admin = me.role === "admin";
   const [status, bin] = admin ? await Promise.all([
     backupStatus(),
@@ -44,11 +46,29 @@ export default async function SettingsPage() {
   const offsiteBad = !!lastOk && lastOk.offsite !== "ok";
   const old = !lastOk || Date.now() - lastOk.createdAt.getTime() > 36 * 3600_000;
   const stale = old || offsiteBad;
+  const SECTIONS = [["profile", "Profile"], ["look", "Look and feel"], ["reminders", "Reminders"], ["security", "Sign-in and devices"], ["app", "Phone app"], ["shortcuts", "Shortcuts"], ...(admin ? [["workspace", "Workspace"]] : [])] as const;
+  const sec = SECTIONS.some(([k]) => k === want) ? want : "profile";
+  const show = (k: string) => sec === k;
   return (
-    <div className="mx-auto max-w-[620px] px-5 py-7 md:px-8">
-      <PageHeader title="Settings" icon={<SettingsIcon />} tone="slate" sub={<>Signed in as {me.email}. Your profile, security, reminders and the phone app.</>} />
-      <SettingsForm name={me.name} city={me.city} madhab={me.madhab} faith={me.faithMode} />
-      {admin && status && (
+    <div className="mx-auto max-w-[980px] px-5 py-6 md:px-10 md:py-10">
+      <PageHeader title="Settings" sub={<>Signed in as {me.email}.</>} />
+      <div className="grid gap-6 md:grid-cols-[200px_minmax(0,1fr)]">
+      <nav aria-label="Settings sections" className="-mx-1 flex gap-1 overflow-x-auto px-1 md:mx-0 md:flex-col md:px-0 [&::-webkit-scrollbar]:hidden">
+        {SECTIONS.map(([k, l]) => (
+          <Link key={k} href={`/settings?s=${k}`} aria-current={sec === k ? "page" : undefined}
+            className={`flex min-h-10 flex-none items-center whitespace-nowrap rounded-md px-3 text-[15px] ${sec === k ? "bg-sky font-semibold text-sky-ink" : "text-ink-2 hover:bg-line-2"}`}>{l}</Link>
+        ))}
+      </nav>
+      <div className="min-w-0 max-w-[620px] [&>section:first-child]:mt-0">
+      {show("profile") && <SettingsForm name={me.name} city={me.city} madhab={me.madhab} faith={me.faithMode} />}
+      {show("look") && (
+        <section className="mt-6 rounded-lg border border-line bg-surface p-5">
+          <h2 className="mb-1 text-[16px]">Colours through the day</h2>
+          <p className="mb-4 text-ink-2">Niyyah takes the colour of the part of the day you're in: blue at Fajr, green through the day, amber after Asr, rose at Maghrib, and night after Isha. Changes save as you make them, on this device.</p>
+          <LookSettings />
+        </section>
+      )}
+      {show("workspace") && admin && status && (
         <section className="mt-6 rounded-lg border border-line bg-surface p-5" aria-labelledby="bk-h">
           <h2 id="bk-h" className="mb-1 text-[16px]">Backups</h2>
           <p className="mb-3 text-ink-2">Every night at 3:00 am the whole database is backed up, encrypted, to Vercel and to a locked {offsiteName()} bucket that nothing can delete for 90 days. A separate GitHub job makes its own full database dump at 4:00 am and tests a restore every Sunday. Deleted files wait 30 days in the bin below.</p>
@@ -95,6 +115,7 @@ export default async function SettingsPage() {
           )}
         </section>
       )}
+      {show("security") && <>
       <section className="mt-6 rounded-lg border border-line bg-surface p-5" aria-labelledby="sec-h">
         <h2 id="sec-h" className="mb-3 text-[16px]">Two-step sign-in</h2>
         <TwoStep enabled={!!me.mfaEnabledAt} since={me.mfaEnabledAt ? when(me.mfaEnabledAt) : null} codesLeft={me.mfaRecovery.length} required={requireMfa} />
@@ -105,34 +126,39 @@ export default async function SettingsPage() {
         <Devices rows={devices} />
         <div className="mt-3"><SignOutEverywhere /></div>
       </section>
+      </>}
+      {show("reminders") && <>
       <section className="mt-6 rounded-lg border border-line bg-surface p-5" aria-labelledby="rem-h">
         <h2 id="rem-h" className="mb-1 text-[16px]">Reminders</h2>
         <p className="mb-3 text-ink-2">The phone app reminds you at a task's time, after each part of the day, and at these two moments.</p>
         <ReminderTimes morning={me.morningAt} evening={me.eveningAt} faith={me.faithMode} />
       </section>
       <section className="mt-6 rounded-lg border border-line bg-surface p-5">
+        <h2 className="mb-1 text-[16px]">Notifications</h2>
+        <p className="mb-3 text-ink-2">A ping when you're assigned work, asked for an update or mentioned, and a short brief each morning.</p>
+        <PushSettings />
+      </section>
+      </>}
+      {show("app") && <section className="mt-6 rounded-lg border border-line bg-surface p-5">
         <h2 className="mb-3 text-[16px]">Phone app</h2>
         <PhoneApp />
-      </section>
-      {admin && (
+      </section>}
+      {show("workspace") && admin && (
         <section className="mt-6 rounded-lg border border-line bg-surface p-5">
           <h2 className="mb-3 text-[16px]">Workspace security</h2>
           <RequireMfa on={requireMfa} />
         </section>
       )}
-      <section className="mt-6 rounded-lg border border-line bg-surface p-5">
-        <h2 className="mb-1 text-[15px] font-semibold">Notifications</h2>
-        <p className="mb-3 text-ink-2">A ping when you're assigned work, asked for an update or mentioned, and a short brief each morning.</p>
-        <PushSettings />
-      </section>
-      <section className="mt-6 rounded-lg border border-line bg-surface p-5">
-        <h2 className="mb-3 text-[15px] font-semibold">Keyboard shortcuts</h2>
+      {show("shortcuts") && <section className="mt-6 rounded-lg border border-line bg-surface p-5">
+        <h2 className="mb-3 text-[16px]">Keyboard shortcuts</h2>
         <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-ink-2">
-          {[["⌘ K", "Search or jump anywhere"], ["C", "New task"], ["U", "Ask someone for an update"], ["G then D", "Today"], ["G then T", "Tasks"], ["G then O", "Goals"], ["G then I", "Inbox"], ["G then P", "Docs"], ["G then M", "Team"], ["G then W", "Weekly review"], ["G then R", "Requests"], ["A", "Ask Niyyah"], ["↵", "Save in quick add"]].map(([k, v]) => (
+          {[["⌘ K", "Search or jump anywhere"], ["C", "New task"], ["U", "Ask someone for an update"], ["G then D", "Today"], ["G then T", "Tasks"], ["G then O", "Goals"], ["G then I", "Inbox"], ["G then P", "Docs"], ["G then M", "Team"], ["G then W", "Weekly review"], ["G then R", "Requests"], ["A", "Ask Niyyah"], ["Enter", "Done, in focus mode"], ["L", "Later, in focus mode"], ["↵", "Save in quick add"]].map(([k, v]) => (
             <Fragment key={k}><dt className="flex gap-1">{k.split(" ").map((p, i) => p === "then" ? <span key={i} className="px-0.5 text-ink-3">then</span> : <kbd key={i}>{p}</kbd>)}</dt><dd>{v}</dd></Fragment>
           ))}
         </dl>
-      </section>
+      </section>}
+      </div>
+      </div>
     </div>
   );
 }

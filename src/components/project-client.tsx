@@ -15,11 +15,11 @@ function Fields({ f, setF, team }: { f: F; setF: (f: F) => void; team: { id: str
       <label className="block"><span className="mb-1 block font-medium">Name</span><input autoFocus className="field" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="UAE hospitality launch" /></label>
       <label className="block"><span className="mb-1 block font-medium">What it's for</span><textarea rows={3} className="field resize-y" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></label>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <label className="block"><span className="mb-1 block text-xs text-ink-3">Lead</span><select className="field" value={f.leadId} onChange={(e) => setF({ ...f, leadId: e.target.value })}>{team.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
-        <label className="block"><span className="mb-1 block text-xs text-ink-3">Status</span><select className="field" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value as F["status"] })}><option value="active">Active</option><option value="paused">Paused</option><option value="done">Done</option></select></label>
-        <label className="block"><span className="mb-1 block text-xs text-ink-3">Target date</span><input type="date" className="field" value={f.targetDate} onChange={(e) => setF({ ...f, targetDate: e.target.value })} /></label>
+        <label className="block"><span className="mb-1 block text-[13px] text-ink-3">Lead</span><select className="field" value={f.leadId} onChange={(e) => setF({ ...f, leadId: e.target.value })}>{team.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
+        <label className="block"><span className="mb-1 block text-[13px] text-ink-3">Status</span><select className="field" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value as F["status"] })}><option value="active">Active</option><option value="paused">Paused</option><option value="done">Done</option></select></label>
+        <label className="block"><span className="mb-1 block text-[13px] text-ink-3">Target date</span><input type="date" className="field" value={f.targetDate} onChange={(e) => setF({ ...f, targetDate: e.target.value })} /></label>
       </div>
-      <div><span className="mb-1 block text-xs text-ink-3">Colour</span>
+      <div><span className="mb-1 block text-[13px] text-ink-3">Colour</span>
         <div className="flex gap-2" role="radiogroup" aria-label="Colour">
           {COLORS.map((c) => <button key={c} role="radio" aria-checked={f.color === c} aria-label={c} onClick={() => setF({ ...f, color: c })} className="h-7 w-7 rounded-sm ring-offset-2 aria-checked:ring-2 aria-checked:ring-focus" style={{ background: c }} />)}
         </div>
@@ -39,7 +39,7 @@ export function NewProject({ team, meId }: { team: { id: string; name: string }[
   useEffect(() => { if (sp.get("new") === "1") { setOpen(true); router.replace("/projects"); } }, [sp, router]);
   return (
     <>
-      <button className="btn btn-primary" onClick={() => setOpen(true)}><Plus size={16} /> Create project</button>
+      <button className="btn btn-line" onClick={() => setOpen(true)}><Plus size={16} /> Create project</button>
       <Modal open={open} onClose={() => setOpen(false)} label="Create project">
         <ModalHead title="Create project" onClose={() => setOpen(false)} />
         <Fields f={f} setF={setF} team={team} />

@@ -32,3 +32,13 @@ export function health(progress: number, expected: number, confidence: number) {
   if (progress < expected - 0.1 || confidence <= 6) return "watch" as const;
   return "track" as const;
 }
+
+/**
+ * The one way progress adds up, used everywhere (Goals, Today, review, the assistant):
+ * an objective is the weighted average of its key results; a set of goals is the plain average of its objectives.
+ */
+export function objectiveProgress(krs: { p: number; weight?: number | null }[]) {
+  const w = krs.reduce((a, k) => a + (k.weight ?? 1), 0);
+  return w ? krs.reduce((a, k) => a + k.p * (k.weight ?? 1), 0) / w : 0;
+}
+export const overallProgress = (objectives: number[]) => (objectives.length ? objectives.reduce((a, b) => a + b, 0) / objectives.length : 0);
