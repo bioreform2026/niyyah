@@ -61,7 +61,7 @@ export default async function TodayPage() {
     overdue: !!t.dueDate && t.dueDate < today,
     assignee: byId.get(t.creatorId), showAssignee: t.creatorId !== me.id, repeat: !!t.routineId, checklist: steps.get(t.id),
     meta: t.parentId && parents.get(t.parentId) ? `in ${parents.get(t.parentId)}` : null,
-    hours: t.hours, timing: !!t.timerStartedAt,
+    hours: t.hours, timing: !!t.timerStartedAt, timerAt: t.timerStartedAt?.toISOString() ?? null,
   });
   const open = d.myTasks.filter((t) => t.status !== "done");
   const doneToday = d.myTasks.filter((t) => t.status === "done");

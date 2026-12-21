@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import clsx from "clsx";
-import { Target, CircleDot, MessageSquareMore, LifeBuoy, Repeat, X, CalendarDays, Clock, Bell, ChevronDown, Flag, FolderKanban } from "lucide-react";
+import { Timer, Target, CircleDot, MessageSquareMore, LifeBuoy, Repeat, X, CalendarDays, Clock, Bell, ChevronDown, Flag, FolderKanban } from "lucide-react";
 import { Modal, Avatar, PriorityIcon, toast } from "./ui";
 import { createRequest, createRoutine, createTask, deleteTask } from "@/lib/actions";
 import { parseQuick, addDays, prettyDate, prettyTime, type Kind as Found } from "@/lib/quick";
@@ -23,6 +23,8 @@ function nowMinutes(tz?: string) {
   return h * 60 + m;
 }
 
+const DURS: [string, string][] = [["0.25", "15 min"], ["0.5", "30 min"], ["0.75", "45 min"], ["1", "1 hour"], ["1.5", "1½ hours"], ["2", "2 hours"], ["3", "3 hours"], ["4", "4 hours"], ["6", "6 hours"], ["8", "A full day"]];
+
 export function Composer({ me, team, krs, projects }: { me: Me; team: Member[]; krs: KrOption[]; projects: ProjectOption[] }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -35,7 +37,7 @@ export function Composer({ me, team, krs, projects }: { me: Me; team: Member[]; 
 
   const blank = useCallback(() => ({
     title: "", description: "", assigneeId: me.id, priority: "normal", dueDate: "" as string, dueTime: "" as string, remindBefore: 0, block: "" as Prayer | "",
-    keyResultId: "", projectId: "", repeat: "none" as RepeatKind, reqType: "update" as "update" | "ticket", toId: team.find((u) => u.id !== me.id)?.id ?? me.id, taskId: "",
+    keyResultId: "", projectId: "", repeat: "none" as RepeatKind, estimate: "", spent: "", reqType: "update" as "update" | "ticket", toId: team.find((u) => u.id !== me.id)?.id ?? me.id, taskId: "",
   }), [me, team]);
   const [f, setF] = useState(blank);
   const set = (patch: Partial<ReturnType<typeof blank>>) => setF((s) => ({ ...s, ...patch }));
@@ -66,6 +68,7 @@ export function Composer({ me, team, krs, projects }: { me: Me; team: Member[]; 
   const projectId = p.projectId ?? f.projectId;
   const repeat: RepeatKind = p.repeat ?? f.repeat;
   const remindBefore = p.remindBefore ?? f.remindBefore;
+  const estimate = p.estimate ?? (f.estimate ? Number(f.estimate) : null);
   const toId = p.assigneeId ?? f.toId;
 
   /** A picker was used: drop the matching words from the text so the two never disagree. */
@@ -104,7 +107,7 @@ export function Composer({ me, team, krs, projects }: { me: Me; team: Member[]; 
         } else if (kind === "task") {
           const r = await createTask({
             title, description: f.description || null, assigneeId: assignee, priority: priority as "normal",
-            dueDate: due || null, dueTime: time || null, remindBefore: time ? remindBefore : undefined, estimate: p.estimate ?? null,
+            dueDate: due || null, dueTime: time || null, remindBefore: time ? remindBefore : undefined, estimate: p.estimate ?? (f.estimate ? Number(f.estimate) : null), hours: f.spent ? Number(f.spent) : undefined,
             block: (block || null) as Prayer | null, keyResultId: f.keyResultId || null, projectId: projectId || null,
           });
           const whom = assignee !== me.id ? ` for ${team.find((u) => u.id === assignee)?.name.split(" ")[0]}` : "";
@@ -182,7 +185,7 @@ export function Composer({ me, team, krs, projects }: { me: Me; team: Member[]; 
           </label>
           {kind === "task" && (
             <label className={clsx("chip relative", time && "chip-on")}>
-              <Clock size={13} />{time ? prettyTime(time) : "Time"}
+              <Clock size={13} />{time ? prettyTime(time) : "At a time"}
               <input type="time" className="absolute inset-0 opacity-0" value={time} onChange={(e) => pick("time", { dueTime: e.target.value, dueDate: due || me.today })} aria-label="Time" />
               {parsedKind("time") && <Unparse k="time" text={parsedKind("time")!} onClick={() => setIgnore((s) => new Set(s).add("time"))} />}
             </label>
@@ -202,6 +205,15 @@ export function Composer({ me, team, krs, projects }: { me: Me; team: Member[]; 
             </select>
             {parsedKind("priority") && <Unparse k="priority" text={parsedKind("priority")!} onClick={() => setIgnore((s) => new Set(s).add("priority"))} />}
           </label>
+          {kind === "task" && (
+            <label className={clsx("chip relative", estimate && "chip-on")} title="How long it will take">
+              <Timer size={13} />{estimate ? `Takes ${DURS.find(([v]) => Number(v) === estimate)?.[1] ?? `${estimate}h`}` : "How long"}<ChevronDown size={12} />
+              <select className="absolute inset-0 opacity-0" value={estimate ? String(estimate) : ""} onChange={(e) => pick("estimate", { estimate: e.target.value })} aria-label="How long it will take">
+                <option value="">Not sure</option>{DURS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
+              {parsedKind("estimate") && <Unparse k="estimate" text={parsedKind("estimate")!} onClick={() => setIgnore((s) => new Set(s).add("estimate"))} />}
+            </label>
+          )}
           <button className={clsx("chip", more && "chip-on")} onClick={() => setMore((m) => !m)} aria-expanded={more}>More<ChevronDown size={12} className={clsx("transition-transform", more && "rotate-180")} /></button>
         </div>
 
@@ -209,6 +221,24 @@ export function Composer({ me, team, krs, projects }: { me: Me; team: Member[]; 
           <div className="space-y-3 border-t border-line px-4 py-3 md:px-6">
             <textarea value={f.description} onChange={(e) => set({ description: e.target.value })} rows={3}
               placeholder={kind === "task" ? "Details, links, notes" : "Context, links, what you need back"} className="field resize-none" aria-label="Details" />
+            {kind === "task" && (
+              <div className="rounded-[12px] bg-surface-2 p-3">
+                <p className="mb-2 flex items-center gap-1.5 text-[13px] font-semibold"><Timer size={13} /> Time</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <Field label="How long will it take?">
+                    <select className="field h-9 bg-surface py-0" value={estimate ? String(estimate) : ""} onChange={(e) => pick("estimate", { estimate: e.target.value })}>
+                      <option value="">Not sure</option>{DURS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="Already spent on it">
+                    <select className="field h-9 bg-surface py-0" value={f.spent} onChange={(e) => set({ spent: e.target.value })}>
+                      <option value="">Nothing yet</option>{DURS.slice(0, 7).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                    </select>
+                  </Field>
+                </div>
+                <p className="mt-2 text-[12px] text-ink-3">You can also type “~2h” in the title. Start a timer from the task once you begin.</p>
+              </div>
+            )}
             {kind === "task" && (
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 <Field label="Part of day">

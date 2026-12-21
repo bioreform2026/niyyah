@@ -158,7 +158,7 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
                           <details open={tasks.length <= 4} className="pb-3 pl-12">
                             <summary className="flex min-h-9 cursor-pointer items-center text-[14px] text-ink-3 hover:text-ink-2">{tasks.length} linked task{tasks.length === 1 ? "" : "s"}, {tasks.filter((t) => t.status === "done").length} done</summary>
                             <div className="pl-2">
-                              {tasks.map((t) => <TaskRow key={t.id} t={{ id: t.id, number: t.number, title: t.title, status: t.status, priority: t.priority, assignee: t.assigneeId ? byId.get(t.assigneeId) : null, showAssignee: true, dueLabel: dueLabel(t.dueDate, t.dueTime, today), overdue: !!t.dueDate && t.dueDate < today, readOnly: !canEditTask(me, t) }} />)}
+                              {tasks.map((t) => <TaskRow key={t.id} t={{ id: t.id, number: t.number, title: t.title, status: t.status, priority: t.priority, assignee: t.assigneeId ? byId.get(t.assigneeId) : null, showAssignee: true, dueLabel: dueLabel(t.dueDate, t.dueTime, today), overdue: !!t.dueDate && t.dueDate < today, readOnly: !canEditTask(me, t), hours: t.hours, timerAt: t.timerStartedAt?.toISOString() ?? null }} />)}
                             </div>
                           </details>
                         )}

@@ -282,6 +282,7 @@ export async function setupFirstAdmin(_: unknown, form: FormData) {
 const HHMM = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const taskInput = z.object({
   title: z.string().trim().min(1).max(300),
+  hours: z.number().min(0).max(1000).optional(),
   estimate: z.number().min(0).max(1000).nullable().optional(),
   niyyah: z.string().trim().max(300).nullable().optional(),
   description: z.string().max(10000).optional().nullable(),

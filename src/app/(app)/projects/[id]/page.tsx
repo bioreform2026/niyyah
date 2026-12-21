@@ -34,7 +34,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
   const [tone, label] = STATUS[p.status as keyof typeof STATUS] ?? STATUS.active;
   const row = (t: typeof tasks[number]) => ({
     id: t.id, number: t.number, title: t.title, status: t.status, priority: t.priority, kr: t.keyResultId ? krName.get(t.keyResultId) : null,
-    dueLabel: dueLabel(t.dueDate, t.dueTime, today), overdue: !!t.dueDate && t.dueDate < today, assignee: t.assigneeId ? byId.get(t.assigneeId) : null, showAssignee: true, checklist: steps.get(t.id), readOnly: !canEditTask(me, t),
+    dueLabel: dueLabel(t.dueDate, t.dueTime, today), overdue: !!t.dueDate && t.dueDate < today, assignee: t.assigneeId ? byId.get(t.assigneeId) : null, showAssignee: true, checklist: steps.get(t.id), readOnly: !canEditTask(me, t), hours: t.hours, timerAt: t.timerStartedAt?.toISOString() ?? null,
   });
   const canEdit = p.leadId === me.id || me.role === "admin";
 

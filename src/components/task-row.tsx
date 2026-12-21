@@ -3,11 +3,11 @@ import { isFaith } from "./ui";
 import { fmtHours } from "@/lib/time";
 
 import Link from "next/link";
-import { useOptimistic, useRef, useState, useTransition } from "react";
+import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import clsx from "clsx";
-import { AlarmClock, Check, Clock, Repeat, Target } from "lucide-react";
-import { snoozeTask, toggleTask } from "@/lib/actions";
+import { AlarmClock, Check, Clock, Pencil, Play, Plus, Repeat, Square, Target, Timer } from "lucide-react";
+import { logHours, snoozeTask, startTimer, stopTimer, toggleTask } from "@/lib/actions";
 import { Avatar, Menu, MenuItem, PriorityIcon, ProgressRing, toast } from "./ui";
 import { updateTask } from "@/lib/actions";
 import { buzz } from "@/lib/native";
@@ -20,6 +20,8 @@ export type RowTask = {
   /** hours logged, and whether a timer is running on it */
   hours?: number;
   timing?: boolean;
+  /** when the running timer started */
+  timerAt?: string | null;
 };
 
 const SNOOZE = [["1h", "In an hour"], ["3h", "In 3 hours"], ["tonight", "Tonight, 9 pm"], ["tomorrow", "Tomorrow"], ["nextweek", "Next Monday"]] as const;
@@ -98,8 +100,7 @@ export function TaskRow({ t }: { t: RowTask }) {
               <span className={clsx(t.checklist.done === t.checklist.total && "text-success")}>{t.checklist.done}/{t.checklist.total}</span>
             </span>
           )}
-          {t.timing ? <span className="flex items-center gap-1.5 font-medium text-sky-deep"><span className="h-2 w-2 animate-pulse rounded-full bg-sky-deep" />Timing</span>
-            : (t.hours ?? 0) > 0 && <span className="hidden items-center gap-1 tabular-nums md:flex" title="Time spent"><Clock size={13} />{fmtHours(t.hours!)}</span>}
+          {!done && !t.readOnly ? <RowTime t={t} /> : (t.hours ?? 0) > 0 && <span className="hidden items-center gap-1 tabular-nums md:flex" title="Time spent"><Clock size={13} />{fmtHours(t.hours!)}</span>}
           {t.meta && <span className="hidden max-w-48 truncate md:inline">{t.meta}</span>}
           {t.kr && <span className="hidden max-w-44 items-center gap-1.5 truncate text-ink-3 lg:inline-flex" title={`Key result: ${t.kr}`}><Target size={13} className="flex-none" /><span className="truncate">{t.kr}</span></span>}
           {t.dueLabel && <span className={clsx("hidden md:inline", t.overdue && !done && "font-medium text-warn-text")}>{t.dueLabel}</span>}
@@ -123,5 +124,39 @@ export function TaskRow({ t }: { t: RowTask }) {
         </div>
       )}
     </div>
+  );
+}
+
+/** Time, right beside the task: what's been spent (or a live clock), and a tap for timer and quick adds. */
+function RowTime({ t }: { t: RowTask }) {
+  const router = useRouter();
+  const [hours, setHours] = useState(t.hours ?? 0);
+  const [since, setSince] = useState<number | null>(t.timerAt ? new Date(t.timerAt).getTime() : null);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { setHours(t.hours ?? 0); setSince(t.timerAt ? new Date(t.timerAt).getTime() : null); }, [t.hours, t.timerAt]);
+  useEffect(() => { if (!since) return; const i = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(i); }, [since]);
+  const s = since ? Math.max(0, Math.floor((now - since) / 1000)) : 0;
+  const clock = `${Math.floor(s / 3600) ? `${Math.floor(s / 3600)}:` : ""}${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  const add = async (x: number) => { setHours((h) => h + x); const r = await logHours(t.id, { add: x }); setHours(r.hours); toast({ text: `${fmtHours(x)} added to ${t.title}` }); router.refresh(); };
+  const toggle = async () => {
+    if (since) { setSince(null); const r = await stopTimer(t.id); setHours(r.hours); toast({ text: `Timer stopped. ${fmtHours(r.hours)} on ${t.title}` }); }
+    else { setSince(Date.now()); setNow(Date.now()); toast({ text: `${isFaith() ? "Bismillah. " : ""}Timer started on ${t.title}` }); await startTimer(t.id); }
+    router.refresh();
+  };
+  return (
+    <Menu label="Time" trigger={({ toggle: open }) => (
+      <button onClick={open} title={since ? "Timer running" : "Time on this task"} aria-label={since ? `Timer running, ${clock}` : hours ? `${fmtHours(hours)} spent. Time options` : "Time options"}
+        className={clsx("flex h-9 items-center gap-1.5 rounded-[8px] px-2 tabular-nums hover:bg-surface-3",
+          since ? "font-semibold text-sky-deep" : hours ? "text-ink-2" : "w-9 justify-center can-hover:opacity-0 focus:opacity-100 group-hover:opacity-100")}>
+        {since ? <><span className="h-2 w-2 animate-pulse rounded-full bg-sky-deep" />{clock}</> : <><Timer size={15} />{hours > 0 && fmtHours(hours)}</>}
+      </button>
+    )}>
+      {(close) => <>
+        <MenuItem onClick={() => { close(); void toggle(); }}>{since ? <><Square size={14} fill="currentColor" className="text-urgent" /> Stop timer</> : <><Play size={14} fill="currentColor" /> Start timer</>}</MenuItem>
+        <div className="my-1 border-t border-line-2" />
+        {([[0.25, "Add 15 min"], [0.5, "Add 30 min"], [1, "Add 1 hour"]] as const).map(([x, l]) => <MenuItem key={l} onClick={() => { close(); void add(x); }}><Plus size={14} className="text-ink-3" /> {l}</MenuItem>)}
+        <MenuItem href={`/tasks/${t.number}`} onClick={close}><Pencil size={14} className="text-ink-3" /> Set exact time{hours > 0 ? ` (${fmtHours(hours)} so far)` : ""}</MenuItem>
+      </>}
+    </Menu>
   );
 }
