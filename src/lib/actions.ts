@@ -4,7 +4,7 @@ import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
-import { and, eq, gte, isNull, sql, count, inArray, or } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, sql, count, inArray, or } from "drizzle-orm";
 import { z } from "zod";
 import { canEditKr, canEditObjective, canEditTask } from "./perm";
 import { db, schema } from "@/db";
@@ -310,6 +310,8 @@ const taskPatch = z.object({
   status: z.enum(["todo", "doing", "done"]).optional(),
   estimate: z.number().min(0).max(1000).nullable().optional(),
   niyyah: z.string().trim().max(300).nullable().optional(),
+  /** for backfilling: the day a done task was actually finished */
+  completedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
 
 /** Reminder moment for a dated, timed task, in the assignee's own timezone. */
@@ -321,7 +323,7 @@ async function reminderFor(assigneeId: string, dueDate?: string | null, dueTime?
 
 export async function createTask(input: z.input<typeof taskInput>) {
   const me = await requireUser();
-  const { remindBefore, ...data } = taskInput.parse(input);
+  const { remindBefore, hours: spent, ...data } = taskInput.parse(input);
   await assertKrLinkable(me, data.keyResultId);
   if (data.dueTime && !data.dueDate) data.dueDate = todayIn(me.timezone);
   let position = 0;
@@ -337,6 +339,10 @@ export async function createTask(input: z.input<typeof taskInput>) {
   const assigneeId = data.assigneeId ?? me.id;
   const remindAt = await reminderFor(assigneeId, data.dueDate, data.dueTime, remindBefore);
   const [t] = await db.insert(tasks).values({ ...data, assigneeId, remindAt, position, creatorId: me.id }).returning();
+  if (spent && spent > 0) {
+    await db.insert(schema.timeEntries).values({ taskId: t.id, userId: me.id, minutes: Math.round(spent * 60), day: todayIn(me.timezone), note: "Logged when the task was added" });
+    await syncHours(t.id);
+  }
   await db.insert(schema.taskEvents).values({ taskId: t.id, actorId: me.id, field: "created" });
   await notify(t.assigneeId, me.id, `${me.name} assigned you “${t.title}”`, `/tasks/${t.number}`);
   refresh();
@@ -351,6 +357,12 @@ export async function updateTask(id: string, patch: Partial<z.input<typeof taskI
   if ("keyResultId" in data) await assertKrLinkable(me, data.keyResultId);
   const values: Partial<typeof tasks.$inferInsert> = { ...data, updatedAt: new Date() };
   if (data.status) values.completedAt = data.status === "done" ? new Date() : null;
+  if (data.completedOn) {
+    if (data.completedOn > todayIn(me.timezone)) deny("A task can't be finished on a day that hasn't happened yet");
+    values.completedAt = zoned(data.completedOn, "17:00", me.timezone);
+    values.status = "done";
+    delete (values as Record<string, unknown>).completedOn;
+  }
   if ("dueDate" in data || "dueTime" in data || "assigneeId" in data) {
     const date = "dueDate" in data ? data.dueDate : before.dueDate;
     const time = "dueTime" in data ? data.dueTime : before.dueTime;
@@ -429,31 +441,83 @@ export async function startTimer(id: string) {
   refresh();
 }
 
-/** Stops the timer and adds the time to the task, rounded to the nearest 5 minutes (at least 5). */
+/** Recounts a task's hours from its time entries, so the total and the log always agree. */
+async function syncHours(taskId: string) {
+  const [r] = await db.select({ m: sql<number>`coalesce(sum(${schema.timeEntries.minutes}), 0)`.mapWith(Number) }).from(schema.timeEntries).where(eq(schema.timeEntries.taskId, taskId));
+  const hours = Math.max(0, Math.round((r.m / 60) * 100) / 100);
+  await db.update(tasks).set({ hours, updatedAt: new Date() }).where(eq(tasks.id, taskId));
+  return hours;
+}
+
+const dayInput = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+/**
+ * Logs time on a task: minutes, on a day (today or any earlier day), with an optional note.
+ * Anyone who can change the task can log time on it.
+ */
+export async function logTime(taskId: string, input: { minutes: number; day?: string; note?: string }) {
+  const me = await requireUser();
+  await taskFor(me, taskId);
+  const today = todayIn(me.timezone);
+  const d = z.object({ minutes: z.number().int().min(1, "Enter at least 1 minute").max(24 * 60, "That's more than a day"), day: dayInput.optional(), note: z.string().trim().max(300).optional() }).parse(input);
+  const day = d.day ?? today;
+  if (day > today) deny("Time can't be logged on a day that hasn't happened yet");
+  await db.insert(schema.timeEntries).values({ taskId, userId: me.id, minutes: d.minutes, day, note: d.note || null });
+  const hours = await syncHours(taskId);
+  refresh();
+  return { hours };
+}
+
+/** Changes a time entry. Its author can, and so can anyone who can change the task. */
+export async function editTimeEntry(id: string, input: { minutes?: number; day?: string; note?: string | null }) {
+  const me = await requireUser();
+  const [e] = await db.select().from(schema.timeEntries).where(eq(schema.timeEntries.id, id));
+  if (!e) deny("That time entry no longer exists");
+  if (e!.userId !== me.id) await taskFor(me, e!.taskId);
+  const d = z.object({ minutes: z.number().int().min(1).max(24 * 60).optional(), day: dayInput.optional(), note: z.string().trim().max(300).nullable().optional() }).parse(input);
+  if (d.day && d.day > todayIn(me.timezone)) deny("Time can't be logged on a day that hasn't happened yet");
+  await db.update(schema.timeEntries).set({ ...d, note: d.note === undefined ? undefined : d.note || null }).where(eq(schema.timeEntries.id, id));
+  const hours = await syncHours(e!.taskId);
+  refresh();
+  return { hours };
+}
+
+export async function deleteTimeEntry(id: string) {
+  const me = await requireUser();
+  const [e] = await db.select().from(schema.timeEntries).where(eq(schema.timeEntries.id, id));
+  if (!e) return { hours: 0 };
+  if (e.userId !== me.id) await taskFor(me, e.taskId);
+  await db.delete(schema.timeEntries).where(eq(schema.timeEntries.id, id));
+  const hours = await syncHours(e.taskId);
+  refresh();
+  return { hours };
+}
+
+/** Stops the timer and logs the time as an entry for today, to the nearest minute (at least 1). */
 export async function stopTimer(id: string) {
   const me = await requireUser();
   const t = await taskFor(me, id);
   if (!t.timerStartedAt) return { hours: t.hours };
-  const mins = Math.max(5, Math.round((Date.now() - t.timerStartedAt.getTime()) / 60000 / 5) * 5);
-  const next = Math.round((t.hours + mins / 60) * 100) / 100;
-  await db.update(tasks).set({ timerStartedAt: null, hours: next, updatedAt: new Date() }).where(eq(tasks.id, id));
-  await db.insert(schema.taskEvents).values({ taskId: id, actorId: me.id, field: "hours", fromValue: String(t.hours), toValue: String(next) });
+  const mins = Math.max(1, Math.round((Date.now() - t.timerStartedAt.getTime()) / 60000));
+  await db.update(tasks).set({ timerStartedAt: null }).where(eq(tasks.id, id));
+  await db.insert(schema.timeEntries).values({ taskId: id, userId: me.id, minutes: Math.min(mins, 24 * 60), day: todayIn(me.timezone), note: "Timer" });
+  const hours = await syncHours(id);
   refresh();
-  return { hours: next };
+  return { hours };
 }
 
-/** Adds time spent on a task (or sets the total). Anyone who can change the task can log time. */
+/** Quick adds (+15m, +30m, +1h) and typed totals. A typed total logs the difference as an adjustment. */
 export async function logHours(id: string, input: { add?: number; total?: number }) {
   const me = await requireUser();
   const t = await taskFor(me, id);
   const add = input.add !== undefined ? z.number().min(-24).max(24).parse(input.add) : undefined;
   const total = input.total !== undefined ? z.number().min(0).max(10000).parse(input.total) : undefined;
-  const next = Math.max(0, Math.round(((total ?? t.hours + (add ?? 0))) * 12) / 12); // five-minute steps
-  if (next === t.hours) return { hours: next };
-  await db.update(tasks).set({ hours: next, updatedAt: new Date() }).where(eq(tasks.id, id));
-  await db.insert(schema.taskEvents).values({ taskId: id, actorId: me.id, field: "hours", fromValue: String(t.hours), toValue: String(next) });
+  const minutes = Math.round(((total !== undefined ? total - t.hours : add ?? 0)) * 60);
+  if (!minutes) return { hours: t.hours };
+  await db.insert(schema.timeEntries).values({ taskId: id, userId: me.id, minutes, day: todayIn(me.timezone), note: total !== undefined ? "Total adjusted" : null });
+  const hours = await syncHours(id);
   refresh();
-  return { hours: next };
+  return { hours };
 }
 
 /** Saves the order someone dragged their tasks into. Only their own tasks move; anything else is ignored. */
@@ -820,13 +884,18 @@ export async function deleteKeyResult(id: string) {
   refresh();
 }
 
-export async function checkInKeyResult(id: string, value: number, confidence: number, note?: string) {
+export async function checkInKeyResult(id: string, value: number, confidence: number, note?: string, day?: string) {
   const me = await requireUser();
   await krFor(me, id);
   if (!Number.isFinite(value) || !Number.isInteger(confidence) || confidence < 1 || confidence > 10) deny("Enter a number and a confidence from 1 to 10");
   note = note?.slice(0, 2000);
-  await db.insert(krCheckins).values({ keyResultId: id, userId: me.id, value, confidence, note: note?.trim() || null });
-  await db.update(keyResults).set({ currentValue: value, confidence }).where(eq(keyResults.id, id));
+  const today = todayIn(me.timezone);
+  if (day && (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > today)) deny("Pick today or an earlier day");
+  // a check-in for an earlier day slots into the history; the key result shows whichever is latest
+  const at = !day || day === today ? new Date() : zoned(day, "18:00", me.timezone);
+  await db.insert(krCheckins).values({ keyResultId: id, userId: me.id, value, confidence, note: note?.trim() || null, createdAt: at });
+  const [latest] = await db.select().from(krCheckins).where(eq(krCheckins.keyResultId, id)).orderBy(desc(krCheckins.createdAt)).limit(1);
+  await db.update(keyResults).set({ currentValue: latest.value, confidence: latest.confidence }).where(eq(keyResults.id, id));
   refresh();
 }
 

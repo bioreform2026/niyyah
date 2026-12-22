@@ -45,6 +45,7 @@ export default async function TaskPage({ params }: { params: Promise<{ number: s
   const kr = krs.find((k) => k.id === t.keyResultId);
   const project = projects.find((p) => p.id === t.projectId);
   const canEdit = canEditTask(me, t);
+  const entries = await db.select().from(schema.timeEntries).where(eq(schema.timeEntries.taskId, t.id)).orderBy(desc(schema.timeEntries.day), desc(schema.timeEntries.createdAt));
   const active = team.filter((u) => u.active);
 
   // turn stored values into words people recognise
@@ -77,7 +78,7 @@ export default async function TaskPage({ params }: { params: Promise<{ number: s
         <div className="min-w-0">
           <TaskHeader t={t} canDelete={canEdit} canEdit={canEdit} />
           <NiyyahLine id={t.id} value={t.niyyah} canEdit={canEdit} faith={me.faithMode} />
-          <TimeBar id={t.id} hours={t.hours} estimate={t.estimate} startedAt={t.timerStartedAt?.toISOString() ?? null} subHours={subs.reduce((a, x) => a + x.hours, 0)} canEdit={canEdit} />
+          <TimeBar id={t.id} title={t.title} entries={entries.map((e) => ({ id: e.id, minutes: e.minutes, day: e.day, note: e.note, user: byId.get(e.userId) ?? null, mine: e.userId === me.id }))} hours={t.hours} estimate={t.estimate} startedAt={t.timerStartedAt?.toISOString() ?? null} subHours={subs.reduce((a, x) => a + x.hours, 0)} canEdit={canEdit} />
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {project && <Link href={`/projects/${project.id}`} className="chip h-8"><FolderKanban size={13} />{project.name}</Link>}
             {kr && <Link href={`/goals?q=${kr.quarter}#kr-${kr.id}`} className="chip h-8"><Target size={13} />{kr.title}</Link>}
@@ -86,7 +87,7 @@ export default async function TaskPage({ params }: { params: Promise<{ number: s
             <Subtasks parentId={t.id} parentDone={t.status === "done"} today={today} canEdit={canEdit}
               team={active.map((u) => ({ id: u.id, name: u.name, email: u.email, color: u.color }))}
               checklist={{ done: items.filter((i) => i.done).length, total: items.length }}
-              items={subs.map((s) => ({ id: s.id, taskId: s.id, number: s.number, title: s.title, done: s.status === "done", assigneeId: s.assigneeId, dueLabel: dueLabel(s.dueDate, s.dueTime, today), overdue: !!s.dueDate && s.dueDate < today, mine: canEditTask(me, s) }))} />
+              items={subs.map((s) => ({ id: s.id, taskId: s.id, number: s.number, title: s.title, done: s.status === "done", assigneeId: s.assigneeId, dueLabel: dueLabel(s.dueDate, s.dueTime, today), overdue: !!s.dueDate && s.dueDate < today, mine: canEditTask(me, s), hours: s.hours }))} />
           )}
           <Checklist taskId={t.id} items={items.map((i) => ({ id: i.id, text: i.text, done: i.done }))} canEdit={canEdit} />
           <Attachments parentType="task" parentId={t.id} canUpload={canEdit}
@@ -110,7 +111,7 @@ export default async function TaskPage({ params }: { params: Promise<{ number: s
           </div>
         </div>
         <aside className="lg:sticky lg:top-16 lg:self-start">
-          <TaskProps t={t} ownerName={taskEditors(t).map((id) => byId.get(id)?.name.split(" ")[0]).filter(Boolean).join(" or ")} subHours={subs.reduce((a, x) => a + x.hours, 0)} team={active} krs={krs} projects={projects} faith={me.faithMode} meId={me.id} canEdit={canEdit} />
+          <TaskProps t={t} today={todayIn(me.timezone)} ownerName={taskEditors(t).map((id) => byId.get(id)?.name.split(" ")[0]).filter(Boolean).join(" or ")} subHours={subs.reduce((a, x) => a + x.hours, 0)} team={active} krs={krs} projects={projects} faith={me.faithMode} meId={me.id} canEdit={canEdit} />
           <p className="mt-5 flex items-center gap-2 text-[13px] text-ink-3"><Avatar user={creator} size={18} /> Created by {creator?.name} on {t.createdAt.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</p>
         </aside>
       </div>

@@ -116,6 +116,17 @@ export const krCheckins = pgTable("kr_checkins", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** Time spent on a task: minutes, on a given day, by a person. A task's hours are the sum of these. */
+export const timeEntries = pgTable("time_entries", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  taskId: uuid("task_id").notNull().references(() => tasks.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id),
+  minutes: integer("minutes").notNull(),
+  day: text("day").notNull(), // YYYY-MM-DD
+  note: text("note"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("time_entries_task_idx").on(t.taskId), index("time_entries_user_day_idx").on(t.userId, t.day)]);
+
 /** A repeating task. Each matching day it puts one task on the assignee's Today. */
 export const routines = pgTable("routines", {
   id: uuid("id").primaryKey().defaultRandom(),

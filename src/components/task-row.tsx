@@ -11,6 +11,7 @@ import { logHours, snoozeTask, startTimer, stopTimer, toggleTask } from "@/lib/a
 import { Avatar, Menu, MenuItem, PriorityIcon, ProgressRing, toast } from "./ui";
 import { updateTask } from "@/lib/actions";
 import { buzz } from "@/lib/native";
+import { LogTimeDialog } from "./log-time";
 
 export type RowTask = {
   id: string; number: number; title: string; status: "todo" | "doing" | "done"; priority: string;
@@ -137,6 +138,7 @@ function RowTime({ t }: { t: RowTask }) {
   useEffect(() => { if (!since) return; const i = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(i); }, [since]);
   const s = since ? Math.max(0, Math.floor((now - since) / 1000)) : 0;
   const clock = `${Math.floor(s / 3600) ? `${Math.floor(s / 3600)}:` : ""}${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  const [log, setLog] = useState(false);
   const add = async (x: number) => { setHours((h) => h + x); const r = await logHours(t.id, { add: x }); setHours(r.hours); toast({ text: `${fmtHours(x)} added to ${t.title}` }); router.refresh(); };
   const toggle = async () => {
     if (since) { setSince(null); const r = await stopTimer(t.id); setHours(r.hours); toast({ text: `Timer stopped. ${fmtHours(r.hours)} on ${t.title}` }); }
@@ -144,6 +146,8 @@ function RowTime({ t }: { t: RowTask }) {
     router.refresh();
   };
   return (
+    <>
+    <LogTimeDialog open={log} onClose={() => setLog(false)} taskId={t.id} title={t.title} onSaved={(h) => setHours(h)} />
     <Menu label="Time" trigger={({ toggle: open }) => (
       <button onClick={open} title={since ? "Timer running" : "Time on this task"} aria-label={since ? `Timer running, ${clock}` : hours ? `${fmtHours(hours)} spent. Time options` : "Time options"}
         className={clsx("flex h-9 items-center gap-1.5 rounded-[8px] px-2 tabular-nums hover:bg-surface-3",
@@ -155,8 +159,10 @@ function RowTime({ t }: { t: RowTask }) {
         <MenuItem onClick={() => { close(); void toggle(); }}>{since ? <><Square size={14} fill="currentColor" className="text-urgent" /> Stop timer</> : <><Play size={14} fill="currentColor" /> Start timer</>}</MenuItem>
         <div className="my-1 border-t border-line-2" />
         {([[0.25, "Add 15 min"], [0.5, "Add 30 min"], [1, "Add 1 hour"]] as const).map(([x, l]) => <MenuItem key={l} onClick={() => { close(); void add(x); }}><Plus size={14} className="text-ink-3" /> {l}</MenuItem>)}
-        <MenuItem href={`/tasks/${t.number}`} onClick={close}><Pencil size={14} className="text-ink-3" /> Set exact time{hours > 0 ? ` (${fmtHours(hours)} so far)` : ""}</MenuItem>
+        <MenuItem onClick={() => { close(); setLog(true); }}><Pencil size={14} className="text-ink-3" /> Log minutes, any day…</MenuItem>
+        <MenuItem href={`/tasks/${t.number}`} onClick={close}><Clock size={14} className="text-ink-3" /> See time log{hours > 0 ? ` (${fmtHours(hours)} so far)` : ""}</MenuItem>
       </>}
     </Menu>
+    </>
   );
 }

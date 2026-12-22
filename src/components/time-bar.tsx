@@ -6,6 +6,7 @@ import { Play, Square, Timer, Pencil } from "lucide-react";
 import { logHours, startTimer, stopTimer, updateTask } from "@/lib/actions";
 import { fmtHours } from "@/lib/time";
 import { isFaith, toast } from "./ui";
+import { LogTimeDialog, TimeLog, type Entry } from "./log-time";
 
 const clock = (ms: number) => { const s = Math.floor(ms / 1000); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return `${h ? `${h}:` : ""}${String(m).padStart(h ? 2 : 1, "0")}:${String(x).padStart(2, "0")}`; };
 const parse = (v: string) => {
@@ -19,7 +20,8 @@ const parse = (v: string) => {
  * Time on a task, in one strip: what's been spent, what was expected, a timer you can start and
  * stop, and quick buttons for time you forgot to track. Type "1h 30m" or "1.5" anywhere.
  */
-export function TimeBar({ id, hours: h0, estimate: e0, startedAt, subHours, canEdit }: { id: string; hours: number; estimate: number | null; startedAt: string | null; subHours: number; canEdit: boolean }) {
+export function TimeBar({ id, title, entries = [], hours: h0, estimate: e0, startedAt, subHours, canEdit }: { id: string; title: string; entries?: Entry[]; hours: number; estimate: number | null; startedAt: string | null; subHours: number; canEdit: boolean }) {
+  const [logging, setLogging] = useState(false);
   const [hours, setHours] = useState(h0);
   const [estimate, setEstimate] = useState(e0);
   const [running, setRunning] = useState<number | null>(startedAt ? new Date(startedAt).getTime() : null);
@@ -74,7 +76,8 @@ export function TimeBar({ id, hours: h0, estimate: e0, startedAt, subHours, canE
         </div>
         {canEdit && (
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            {([[0.25, "+15m"], [0.5, "+30m"], [1, "+1h"]] as const).map(([x, l]) => <button key={l} type="button" className="btn btn-quiet h-10 bg-surface px-3 text-[14px]" onClick={() => add(x)}>{l}</button>)}
+            <button type="button" className="btn btn-quiet h-10 bg-surface px-3 text-[14px]" onClick={() => setLogging(true)}>Log minutes</button>
+            {([[0.25, "+15m"], [0.5, "+30m"], [1, "+1h"]] as const).map(([x, l]) => <button key={l} type="button" className="btn btn-quiet hidden h-10 bg-surface px-3 text-[14px] sm:inline-flex" onClick={() => add(x)}>{l}</button>)}
             <button type="button" onClick={toggle} className={clsx("btn h-10", running ? "bg-urgent text-white hover:brightness-95" : "btn-primary")}>
               {running ? <><Square size={15} fill="currentColor" /> Stop</> : <><Play size={15} fill="currentColor" /> Start timer</>}
             </button>
@@ -87,8 +90,10 @@ export function TimeBar({ id, hours: h0, estimate: e0, startedAt, subHours, canE
           <p className="mt-1.5 text-[13px] text-ink-3">{over ? `${fmtHours(total - estimate)} over what was expected` : `${fmtHours(Math.max(0, estimate - total))} left of ${fmtHours(estimate)}`}{subHours > 0 && ` · includes ${fmtHours(subHours)} in sub-tasks`}</p>
         </div>
       ) : (
-        <p className="mt-3 flex items-center gap-1.5 text-[13px] text-ink-3"><Timer size={13} /> {subHours > 0 ? `Plus ${fmtHours(subHours)} in sub-tasks. ` : ""}Start the timer when you begin, or add time you've already spent. Hours add up on the goal this task is linked to.</p>
+        <p className="mt-3 flex items-center gap-1.5 text-[13px] text-ink-3"><Timer size={13} /> {subHours > 0 ? `Plus ${fmtHours(subHours)} in sub-tasks. ` : ""}Start the timer when you begin, or log minutes you've already spent, today or on an earlier day. Time adds up on the goal this task is linked to.</p>
       )}
+      <TimeLog taskId={id} title={title} entries={entries} canEdit={canEdit} />
+      <LogTimeDialog open={logging} onClose={() => setLogging(false)} taskId={id} title={title} onSaved={(h) => setHours(h)} />
     </section>
   );
 }

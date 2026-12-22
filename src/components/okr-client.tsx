@@ -25,10 +25,11 @@ function Supports({ value, onChange, options }: { value: string; onChange: (v: s
   return <L label="Supports (optional)"><select className="field" value={value} onChange={(e) => onChange(e.target.value)}><option value="">Nothing, this is a top-level objective</option>{options.map((o) => <option key={o.id} value={o.id}>{o.title}</option>)}</select></L>;
 }
 
-export function NewObjective({ quarter, team, meId, parents = [], personal = false, ownerId, admin = false }: { quarter: string; team: Member[]; meId: string; parents?: ObjOpt[]; personal?: boolean; ownerId?: string; admin?: boolean }) {
+export function NewObjective({ quarter, quarters = [], team, meId, parents = [], personal = false, ownerId, admin = false }: { quarter: string; quarters?: string[]; team: Member[]; meId: string; parents?: ObjOpt[]; personal?: boolean; ownerId?: string; admin?: boolean }) {
   const sp = useSearchParams();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [q, setQ] = useState(quarter);
   const [f, setF] = useState({ title: "", description: "", ownerId: ownerId ?? meId, parentId: "", niyyah: "" });
   const [err, setErr] = useState("");
   const [pending, start] = useTransition();
@@ -37,9 +38,16 @@ export function NewObjective({ quarter, team, meId, parents = [], personal = fal
     <>
       <button className="btn btn-line" onClick={() => setOpen(true)}><Plus size={15} /> {personal ? "New objective for me" : "New team objective"}</button>
       <Modal open={open} onClose={() => setOpen(false)} label="New objective">
-        <ModalHead title={personal ? `My new objective for ${quarter.replace("-", " ")}` : `New team objective for ${quarter.replace("-", " ")}`} onClose={() => setOpen(false)} />
+        <ModalHead title={personal ? `My new objective for ${q.replace("-", " ")}` : `New team objective for ${q.replace("-", " ")}`} onClose={() => setOpen(false)} />
         <div className="space-y-3 px-6 py-3">
           <L label="Objective"><input autoFocus className="field" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="Win the first 10 UAE hospitality accounts" /></L>
+          {quarters.length > 1 && (
+            <L label="Which quarter?">
+              <select className="field" value={q} onChange={(e) => setQ(e.target.value)}>
+                {quarters.map((x) => <option key={x} value={x}>{x.replace("-", " ")}{x === quarter ? " (the one you're viewing)" : ""}</option>)}
+              </select>
+            </L>
+          )}
           <L label="Why it matters (optional)"><textarea rows={2} className="field resize-none" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="What changes for the company or the customer when this is done" /></L>
           <L label="Niyyah, the intention behind it (optional)"><input className="field" value={f.niyyah} maxLength={300} onChange={(e) => setF({ ...f, niyyah: e.target.value })} placeholder="e.g. Honest work that keeps plastic out of the earth, for the sake of Allah" /></L>
           {personal
@@ -52,7 +60,7 @@ export function NewObjective({ quarter, team, meId, parents = [], personal = fal
         </div>
         <Footer onCancel={() => setOpen(false)} pending={pending} label="Create objective" onSave={() => {
           if (!f.title.trim()) return setErr("Write the objective first.");
-          start(async () => { await createObjective({ ...f, parentId: f.parentId || null, quarter, scope: personal ? "personal" : "team" }); setOpen(false); setF({ title: "", description: "", ownerId: ownerId ?? meId, parentId: "", niyyah: "" }); });
+          start(async () => { await createObjective({ ...f, parentId: f.parentId || null, quarter: q, scope: personal ? "personal" : "team" }); if (q !== quarter) router.push(`/goals?q=${q}&view=${personal ? "mine" : "team"}`); setOpen(false); setF({ title: "", description: "", ownerId: ownerId ?? meId, parentId: "", niyyah: "" }); });
         }} />
       </Modal>
     </>
@@ -91,6 +99,8 @@ export function CheckIn({ kr }: { kr: { id: string; title: string; currentValue:
   const [v, setV] = useState(String(kr.currentValue));
   const [c, setC] = useState(kr.confidence);
   const [note, setNote] = useState("");
+  const today = new Date().toLocaleDateString("en-CA");
+  const [day, setDay] = useState(today);
   const [pending, start] = useTransition();
   if (kr.metric === "tasks") return null;
   const unit = kr.metric === "percent" ? "%" : kr.metric === "currency" ? "" : kr.unit ?? "";
@@ -128,9 +138,12 @@ export function CheckIn({ kr }: { kr: { id: string; title: string; currentValue:
             <input type="range" min={1} max={10} step={1} value={c} onChange={(e) => setC(Number(e.target.value))} className="w-full accent-[var(--color-ink)]" aria-label="Confidence from 1 to 10" />
             <p className="mt-1 flex justify-between text-[14px]"><span className="text-ink-3">1 · not at all</span><b className={clsx("font-semibold", c <= 4 ? "text-urgent" : c <= 6 ? "text-warn-text" : "text-success")}>{c}/10 · {word}</b><span className="text-ink-3">10 · certain</span></p>
           </div>
+          <label className="block"><span className="mb-1.5 block font-semibold">For which day?</span>
+            <input type="date" className="field w-auto" max={today} value={day} onChange={(e) => setDay(e.target.value || today)} />
+            <span className="mt-1.5 block text-[13px] text-ink-3">Today by default. Pick an earlier day to fill in a check-in you missed; it slots into the history in order.</span></label>
           <label className="block"><span className="mb-1.5 block font-semibold">What changed? <span className="font-normal text-ink-3">(optional)</span></span><textarea rows={2} className="field resize-none" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Two hotels signed; Jumeirah still deciding." /></label>
         </div>
-        <Footer onCancel={() => setOpen(false)} pending={pending} label="Save check-in" onSave={() => start(async () => { await checkInKeyResult(kr.id, Number(String(v).replace(/,/g, "")) || 0, c, note); setOpen(false); setNote(""); })} />
+        <Footer onCancel={() => setOpen(false)} pending={pending} label="Save check-in" onSave={() => start(async () => { await checkInKeyResult(kr.id, Number(String(v).replace(/,/g, "")) || 0, c, note, day); setOpen(false); setNote(""); setDay(today); })} />
       </Modal>
     </>
   );

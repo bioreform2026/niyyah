@@ -25,10 +25,10 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
     week: sql<number>`count(*) filter (where ${t.completedAt} > now() - interval '7 days')`.mapWith(Number),
     due7: sql<number>`count(*) filter (where ${t.status} <> 'done' and ${t.dueDate} >= ${today} and ${t.dueDate} <= ${addDays(today, 6)})`.mapWith(Number),
   }).from(t).groupBy(t.assigneeId)]);
-  // hours logged in the last 7 days, from the task history
-  const e = schema.taskEvents;
-  const hrs = await db.select({ id: e.actorId, h: sql<number>`coalesce(sum(greatest(0, (${e.toValue})::float - coalesce((${e.fromValue})::float, 0))), 0)`.mapWith(Number) })
-    .from(e).where(sql`${e.field} = 'hours' and ${e.createdAt} > now() - interval '7 days'`).groupBy(e.actorId);
+  // time worked in the last 7 days, by the day it was worked (back-dated entries count on their day)
+  const e = schema.timeEntries;
+  const hrs = await db.select({ id: e.userId, h: sql<number>`coalesce(sum(${e.minutes}), 0) / 60.0`.mapWith(Number) })
+    .from(e).where(sql`${e.day} > ${addDays(today, -7)} and ${e.day} <= ${today}`).groupBy(e.userId);
   const hoursBy = new Map(hrs.map((r) => [r.id, r.h]));
   const tab = isAdmin && (tabParam === "members" || tabParam === "security") ? tabParam : "workload";
   const maxDue = Math.max(5, ...load.map((l) => l.due7));

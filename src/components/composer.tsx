@@ -180,7 +180,7 @@ export function Composer({ me, team, krs, projects }: { me: Me; team: Member[]; 
           <Chip on={due === addDays(me.today, 1)} onClick={() => pick("date", { dueDate: due === addDays(me.today, 1) ? "" : addDays(me.today, 1) })}>Tomorrow</Chip>
           <label className={clsx("chip relative", due && due !== me.today && due !== addDays(me.today, 1) && "chip-on")}>
             <CalendarDays size={13} />{due && due !== me.today && due !== addDays(me.today, 1) ? prettyDate(due, me.today) : "Date"}
-            <input type="date" className="absolute inset-0 opacity-0" value={due} min={me.today} onChange={(e) => pick("date", { dueDate: e.target.value })} aria-label="Due date" />
+            <input type="date" className="absolute inset-0 opacity-0" value={due} onChange={(e) => pick("date", { dueDate: e.target.value })} aria-label="Due date" />
             {parsedKind("date") && due !== me.today && due !== addDays(me.today, 1) && <Unparse k="date" text={parsedKind("date")!} onClick={() => setIgnore((s) => new Set(s).add("date"))} />}
           </label>
           {kind === "task" && (

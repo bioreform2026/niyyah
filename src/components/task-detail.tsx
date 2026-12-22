@@ -10,7 +10,7 @@ import type { Prayer } from "@/db/schema";
 import { compose } from "./ui";
 import { fmtHours } from "@/lib/time";
 
-type T = { id: string; number: number; title: string; description: string | null; status: "todo" | "doing" | "done"; priority: string; assigneeId: string | null; dueDate: string | null; dueTime?: string | null; remindAt?: string | Date | null; block: Prayer | null; keyResultId: string | null; projectId: string | null; hours?: number };
+type T = { id: string; number: number; title: string; description: string | null; status: "todo" | "doing" | "done"; completedAt?: string | Date | null; priority: string; assigneeId: string | null; dueDate: string | null; dueTime?: string | null; remindAt?: string | Date | null; block: Prayer | null; keyResultId: string | null; projectId: string | null; hours?: number };
 
 export function TaskHeader({ t, canDelete, canEdit }: { t: T; canDelete: boolean; canEdit: boolean }) {
   const [title, setTitle] = useState(t.title);
@@ -32,7 +32,7 @@ export function TaskHeader({ t, canDelete, canEdit }: { t: T; canDelete: boolean
   );
 }
 
-export function TaskProps({ t: server, ownerName, subHours = 0, team, krs, projects, faith, meId, canEdit }: { t: T; ownerName?: string; subHours?: number; team: Member[]; krs: KrOption[]; projects: { id: string; name: string }[]; faith: boolean; meId: string; canEdit: boolean }) {
+export function TaskProps({ t: server, ownerName, today = "", subHours = 0, team, krs, projects, faith, meId, canEdit }: { t: T; ownerName?: string; today?: string; subHours?: number; team: Member[]; krs: KrOption[]; projects: { id: string; name: string }[]; faith: boolean; meId: string; canEdit: boolean }) {
   // show the change immediately; the server catches up in the background
   const [t, setT] = useState(server);
   useEffect(() => setT(server), [server]);
@@ -54,6 +54,12 @@ export function TaskProps({ t: server, ownerName, subHours = 0, team, krs, proje
           </button>
         ))}
       </div>
+      {t.status === "done" && (
+        <Prop label="Done on">
+          <input type="date" className="field h-9 py-0" max={today} value={t.completedAt ? dayOf(t.completedAt) : today}
+            onChange={(e) => { if (e.target.value) { setT((s) => ({ ...s, completedAt: `${e.target.value}T12:00:00` })); start(() => updateTask(t.id, { completedOn: e.target.value } as never)); } }} />
+        </Prop>
+      )}
       <Prop label="Assignee">
         <select className="field h-9 py-0" value={t.assigneeId ?? ""} onChange={(e) => save({ assigneeId: e.target.value })}>
           {team.map((u) => <option key={u.id} value={u.id}>{u.id === meId ? `${u.name} (me)` : u.name}</option>)}
@@ -105,3 +111,6 @@ function Prop({ label, children }: { label: React.ReactNode; children: React.Rea
 
 
 
+
+/** YYYY-MM-DD for a stored time, in this browser's time zone. */
+function dayOf(v: string | Date) { const d = new Date(v); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }

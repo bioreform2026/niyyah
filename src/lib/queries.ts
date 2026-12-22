@@ -133,7 +133,9 @@ export async function getQuarters(me: User) {
   const rows = await db.selectDistinct({ q: objectives.quarter }).from(objectives);
   const set = new Set(rows.map((r) => r.q));
   const cur = quarterOf(todayIn(me.timezone));
-  set.add(cur);
+  // earlier quarters can be filled in after the fact; the next two can be planned ahead
+  const [y, q] = cur.split("-Q").map(Number);
+  for (let i = -4; i <= 2; i++) { const n = (y * 4 + q - 1) + i; set.add(`${Math.floor(n / 4)}-Q${(n % 4) + 1}`); }
   return { current: cur, all: [...set].sort().reverse() };
 }
 

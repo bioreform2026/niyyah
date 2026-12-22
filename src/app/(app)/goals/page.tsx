@@ -11,6 +11,7 @@ import { requireUser } from "@/lib/auth";
 import { getOkrs, getQuarters, getTeam } from "@/lib/queries";
 import { okrView, viewParam, viewWhere } from "@/lib/okr-view";
 import { GoalScope } from "@/components/goal-scope";
+import { QuarterSelect } from "@/components/quarter-select";
 import { Explain } from "@/components/guide";
 import { canEditKr, canEditObjective, canEditTask } from "@/lib/perm";
 import { fmtHours } from "@/lib/time";
@@ -68,13 +69,9 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
           { title: "Check in every week", text: "Update the number and how confident you are. Niyyah flags what's slipping." },
         ] }}
         actions={<>
-          <div className="flex flex-wrap gap-1">
-            {all.map((q) => (
-              <Link key={q} href={`/goals?q=${q}&view=${v}`} className={clsx("chip", q === quarter && "chip-on")}>{q.replace("-", " ")}</Link>
-            ))}
-          </div>
+          <QuarterSelect all={all} quarter={quarter} current={current} view={v} />
           {(view.scope === "team" || view.mine) && (
-            <Suspense><NewObjective quarter={quarter} team={team} meId={me.id} personal={personal} ownerId={personal ? view.ownerId : me.id} admin={me.role === "admin"} parents={personal ? [] : objs.map((o) => ({ id: o.id, title: o.title }))} /></Suspense>
+            <Suspense><NewObjective quarter={quarter} quarters={all} team={team} meId={me.id} personal={personal} ownerId={personal ? view.ownerId : me.id} admin={me.role === "admin"} parents={personal ? [] : objs.map((o) => ({ id: o.id, title: o.title }))} /></Suspense>
           )}
         </>} />
 

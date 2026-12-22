@@ -1,21 +1,24 @@
 "use client";
+import { LogTimeDialog } from "./log-time";
+import { fmtHours } from "@/lib/time";
 
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import clsx from "clsx";
-import { Check, GripVertical, Pencil, Plus, Trash2 } from "lucide-react";
+import { Timer, Check, GripVertical, Pencil, Plus, Trash2 } from "lucide-react";
 import { createTask, deleteTask, reorderSubtasks, toggleTask, updateTask } from "@/lib/actions";
 import { parseQuick } from "@/lib/quick";
 import { Avatar, ProgressRing, toast } from "./ui";
 import { buzz } from "@/lib/native";
 
-export type Sub = { id: number | string; taskId: string; number: number; title: string; done: boolean; assigneeId: string | null; dueLabel: string | null; overdue: boolean; mine: boolean };
+export type Sub = { id: number | string; taskId: string; number: number; title: string; done: boolean; assigneeId: string | null; dueLabel: string | null; overdue: boolean; mine: boolean; hours?: number };
 type Person = { id: string; name: string; email: string; color: string };
 
 export function Subtasks({ parentId, parentDone, items, team, today, canEdit, checklist }: {
   parentId: string; parentDone: boolean; items: Sub[]; team: Person[]; today: string; canEdit: boolean; checklist: { done: number; total: number };
 }) {
+  const [logFor, setLogFor] = useState<Sub | null>(null);
   const router = useRouter();
   const [list, setList] = useState(items);
   useEffect(() => setList(items), [items]);
@@ -78,6 +81,8 @@ export function Subtasks({ parentId, parentDone, items, team, today, canEdit, ch
 
   return (
     <section aria-labelledby="sub-h" className="mt-10">
+      <LogTimeDialog open={!!logFor} onClose={() => setLogFor(null)} taskId={logFor?.taskId ?? ""} title={logFor?.title ?? ""}
+        onSaved={(h) => setList((xs) => xs.map((x) => (x.taskId === logFor?.taskId ? { ...x, hours: h } : x)))} />
       <div className="flex items-center gap-3 border-b border-line pb-2">
         <h2 id="sub-h" className="text-[19px] font-semibold tracking-[-0.02em]">Sub-tasks</h2>
         <span className="text-[15px] text-ink-3">{total ? `${done} of ${total} done` : "Break this into pieces anyone can pick up"}</span>
@@ -99,7 +104,13 @@ export function Subtasks({ parentId, parentDone, items, team, today, canEdit, ch
               ) : s.number ? (
                 <Link href={`/tasks/${s.number}`} className={clsx("min-w-0 flex-1 truncate hover:underline", s.done && "text-ink-3 line-through decoration-ink-3/50")}>{s.title}</Link>
               ) : <span className="min-w-0 flex-1 truncate text-ink-3">{s.title}</span>}
-              {s.dueLabel && <span className={clsx("flex-none text-[13px]", s.overdue && !s.done ? "font-medium text-urgent" : "text-ink-3")}>{s.dueLabel}</span>}
+              {s.dueLabel && <span className={clsx("flex-none text-[13px]", s.overdue && !s.done ? "font-medium text-warn-text" : "text-ink-3")}>{s.dueLabel}</span>}
+              {s.mine && !s.taskId.startsWith("tmp") ? (
+                <button className={clsx("flex h-8 flex-none items-center gap-1 rounded-[8px] px-1.5 text-[13px] tabular-nums hover:bg-surface-2", s.hours ? "text-ink-2" : "w-8 justify-center text-ink-3")}
+                  onClick={() => setLogFor(s)} aria-label={s.hours ? `${fmtHours(s.hours)} spent on ${s.title}. Log minutes` : `Log minutes on ${s.title}`} title="Log minutes">
+                  <Timer size={14} />{s.hours ? fmtHours(s.hours) : null}
+                </button>
+              ) : s.hours ? <span className="flex-none text-[13px] tabular-nums text-ink-3">{fmtHours(s.hours)}</span> : null}
               <label className="relative flex-none cursor-pointer" title={who ? `Assigned to ${who.name}` : "Unassigned"}>
                 <Avatar user={who} size={22} />
                 {s.mine && <select className="absolute inset-0 opacity-0" value={s.assigneeId ?? ""} onChange={(e) => reassign(s, e.target.value)} aria-label="Assignee">
